@@ -120,7 +120,7 @@ XData OpenAPI [ MimeType = application/json ]
       "get": {
         "operationId": "GetPickList",
         "summary": "Today's pick list",
-        "description": "Active reservations: lots leaving the 21-day window before the next pick first, then by pick-by time.",
+        "description": "Active reservations: lots leaving the 21-day window before the next pick first, then by pick-by time. lines has one row per order line and component; lots has the same list by lot, as the team picks it from the shelf.",
         "responses": {
           "200": {"description": "Pick list", "schema": {"$ref": "#/definitions/PickList"}}
         }
@@ -182,6 +182,11 @@ XData OpenAPI [ MimeType = application/json ]
       "properties": {
         "referenceTime": {"type": "string"},
         "count": {"type": "integer"},
+        "lots": {"type": "array", "items": {"type": "object", "properties": {
+          "lotId": {"type": "string"}, "componentId": {"type": "string"}, "componentName": {"type": "string"},
+          "pickBy": {"type": "string"}, "lotAtRisk": {"type": "boolean"}, "units": {"type": "number"},
+          "orderLines": {"type": "integer"}, "baskets": {"type": "object", "description": "Order lines per basket"},
+          "decisions": {"type": "array", "items": {"type": "string"}}}}},
         "lines": {"type": "array", "items": {"type": "object", "properties": {
           "lotId": {"type": "string"}, "componentId": {"type": "string"}, "componentName": {"type": "string"},
           "quantity": {"type": "number"}, "pickBy": {"type": "string"}, "lotAtRisk": {"type": "boolean"},

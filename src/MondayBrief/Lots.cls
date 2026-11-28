@@ -72,7 +72,8 @@ ClassMethod ReferenceTime(pShipDate As %String, Output pRef As %String) As %Stat
 }
 
 /// Today's pick list: the active reservations (status Reserved), lots leaving the 21-day window before the next pick
-/// first, then by pick-by time, lot and order line. pResult = {referenceTime, lines: [...]}.
+/// first, then by pick-by time, lot and order line. pResult = {referenceTime, count, lines: [...], lots: [...]}:
+/// lots is the same list by lot, what the warehouse team picks from the shelf (units, order lines, baskets).
 ClassMethod PickList(Output pResult As %DynamicObject) As %Status
 {
 	set sc = $$$OK
@@ -86,10 +87,24 @@ ClassMethod PickList(Output pResult As %DynamicObject) As %Status
 			do line.%Set("lotAtRisk", urgent, "boolean")
 			set sorted('urgent, rs.pickBy_"|"_rs.lotId_"|"_rs.salesOrderLineId_"|"_rs.uid) = line
 		}
+		set pResult.lots = []
 		for u = 0, 1 {
 			set key = ""
-			for { set key = $order(sorted(u, key), 1, line) quit:key=""  do pResult.lines.%Push(line) }
+			for {
+				set key = $order(sorted(u, key), 1, line) quit:key=""
+				do pResult.lines.%Push(line)
+				set lot = line.lotId
+				if '$data(byLot(lot)) {
+					set byLot(lot) = {"lotId": (lot), "componentId": (line.componentId), "componentName": (line.componentName), "pickBy": (line.pickBy), "units": 0, "orderLines": 0, "baskets": {}, "decisions": []}
+					do byLot(lot).%Set("lotAtRisk", line.lotAtRisk, "boolean")
+					set order($increment(order)) = lot
+				}
+				set entry = byLot(lot), entry.units = entry.units + line.quantity
+				if '$data(seen(lot, line.salesOrderLineId)) { set seen(lot, line.salesOrderLineId) = "", entry.orderLines = entry.orderLines + 1  do entry.baskets.%Set(line.basketId, entry.baskets.%Get(line.basketId) + 1) }
+				if '$data(kind(lot, line.decisionType)) { set kind(lot, line.decisionType) = ""  do entry.decisions.%Push(line.decisionType) }
+			}
 		}
+		for i=1:1:$get(order) { do pResult.lots.%Push(byLot(order(i))) }
 		set pResult.count = pResult.lines.%Size()
 	} catch ex {
 		set sc = ex.AsStatus()

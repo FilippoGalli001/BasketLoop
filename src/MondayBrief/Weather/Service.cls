@@ -31,10 +31,11 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 	if 'sc { $$$LOGERROR("Weather: "_$system.Status.GetErrorText(sc)) quit $$$OK }
 	set hours = ##class(%DynamicArray).%FromJSON(response.hours)
 	set sc = ##class(MondayBrief.Humidity).Import(hours, response.source, .count)
-	do ##class(MondayBrief.Humidity).NoteImport(..Mode, response.mode, response.source, count, why)
 	$$$LOGINFO("Weather "_response.mode_": "_count_" hours from "_response.source_" "_$system.Status.GetErrorText(sc))
 	set sc = ##class(MondayBrief.Risk.Engine).Refresh(1)
 	if 'sc { $$$LOGERROR("Refresh after weather: "_$system.Status.GetErrorText(sc)) }
+	// Noted last: when the Brief sees this import, the risks, cubes and issues already follow the new weather.
+	do ##class(MondayBrief.Humidity).NoteImport(..Mode, response.mode, response.source, count, why)
 	quit $$$OK
 }
 

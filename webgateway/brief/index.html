@@ -45,6 +45,11 @@
   @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .card.closed { background: var(--done); } .card.auto { background: var(--auto); }
+  .card.working { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .card.changed { animation: changed 2.4s ease-out; }
+  @keyframes changed { 0%, 35% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .btn-spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
   .card h3 { margin: 0 0 4px; font-size: 16px; }
   .status { font-size: 13px; font-weight: 600; }
   .status.wait { color: var(--warn); } .status.busy { color: var(--watch); } .status.done { color: var(--ok); } .status.self { color: var(--accent); }
@@ -65,15 +70,34 @@
   pre { background: var(--chip); padding: 8px 10px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
   .risk { color: var(--warn); font-weight: 600; }
   .muted { color: var(--muted); }
-  .banner { position: sticky; top: 0; z-index: 5; background: var(--watch); color: #fff; padding: 8px 16px; text-align: center; font-weight: 600; display: none; }
-  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; display: none; max-width: calc(100% - 32px); }
+  #busy { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(246, 247, 249, 0.55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+  @media (prefers-color-scheme: dark) { #busy { background: rgba(18, 21, 27, 0.6); } }
+  #busy .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px; text-align: center;
+    width: 100%; max-width: 440px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18); }
+  #busy .title { font-weight: 650; font-size: 16px; margin-top: 4px; }
+  #busy .detail { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  #busy .elapsed { color: var(--muted); font-size: 12px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .spinner { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent);
+    animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 25; background: var(--ink); color: var(--bg);
+    padding: 12px 18px; border-radius: 10px; font-size: 15px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); display: none; max-width: min(640px, calc(100% - 32px)); }
   #login { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; padding: 16px; }
   #login form { background: var(--card); border-radius: 12px; padding: 18px; width: 100%; max-width: 340px; display: grid; gap: 10px; }
   footer { color: var(--muted); font-size: 12.5px; padding-top: 24px; padding-bottom: 28px; }
 </style>
 </head>
 <body>
-<div class="banner" id="banner" role="status" aria-live="polite"></div>
+<div id="busy" role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="busyTitle">
+  <div class="box">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="title" id="busyTitle"></div>
+    <div class="detail" id="busyDetail" aria-live="polite"></div>
+    <div class="elapsed" id="busyElapsed"></div>
+  </div>
+</div>
 <header>
   <h1>Monday Brief</h1>
   <div class="sub">CrunchCo Distribution Center, Harrisburg PA · Supply Chain Orchestrator 2026.1</div>
@@ -83,7 +107,7 @@
     <span class="chip">Weather
       <select id="weather" aria-label="Weather mode">
         <option value="replay">replay (recorded week)</option>
-        <option value="historical">historical (real hours)</option>
+        <option value="historical">historical (Open-Meteo archive)</option>
         <option value="live">live forecast</option>
       </select> <span id="weatherNote" class="muted"></span></span>
     <span class="spacer"></span>
@@ -169,6 +193,26 @@ function toast(text, ms) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', ms || 4000);
 }
 
+// Blocking overlay while SCO works: the page is blurred, a spinner and a sentence say what is happening.
+let busyOn = false, busyTimer = null;
+function busy(title, detail) {
+  busyOn = true;
+  document.getElementById('busyTitle').textContent = title;
+  document.getElementById('busyDetail').textContent = detail || '';
+  const started = Date.now(), el = document.getElementById('busyElapsed');
+  el.textContent = '';
+  clearInterval(busyTimer);
+  busyTimer = setInterval(() => { el.textContent = Math.round((Date.now() - started) / 1000) + ' s'; }, 1000);
+  document.getElementById('busy').style.display = 'flex';
+}
+function busyDetail(detail) { document.getElementById('busyDetail').textContent = detail; }
+function idle() { busyOn = false; clearInterval(busyTimer); document.getElementById('busy').style.display = 'none'; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// While SCO works (a service restarting, cubes rebuilding) a read can fail for a moment: try again, except a 401.
+async function briefSoon() {
+  try { return await api('/brief'); } catch (e) { if (e.message === '401') throw e; return null; }
+}
+
 async function api(path, options) {
   const opts = Object.assign({headers: {}}, options || {});
   opts.headers['Authorization'] = 'Basic ' + auth;
@@ -203,8 +247,9 @@ function renderHeader() {
   document.getElementById('clock').textContent = when(state.clock);
   document.getElementById('weather').value = state.weatherMode;
   const w = state.weather || {};
-  document.getElementById('weatherNote').textContent = (w.used && w.used !== state.weatherMode)
-    ? 'using ' + w.used + ': ' + (w.why || state.weatherMode + ' not available') : (w.source ? '· ' + w.source : '');
+  const note = document.getElementById('weatherNote');
+  note.textContent = (w.used && w.used !== state.weatherMode) ? '· ' + fallbackText(state.weatherMode, w) : (w.source ? '· ' + w.source : '');
+  note.title = w.why || '';
   const item = document.getElementById('item');
   if (!item.options.length) {
     for (const it of state.items) item.append(h('option', {value: it.id}, it.id + ' · ' + it.name));
@@ -229,11 +274,20 @@ function renderKpis() {
   }
 }
 
+// Name of an option from its number: a letter and the rule for Scenario Analysis, the option name otherwise.
+function optionLabel(c, number) {
+  if (!number) return '';
+  const i = Number(number) - 1;
+  if (c.scenario && c.scenario.options[i]) return String.fromCharCode(65 + i) + ' · ' + (c.scenario.options[i].description || c.scenario.options[i].rule);
+  const o = c.options.find(o => String(o.number) === String(number));
+  return o ? o.name : 'option ' + number;
+}
+
 function cardStatus(c) {
   if (c.status === 'closed' && c.resolutionType === 'noLongerValid') return ['self', 'Closed by itself: no longer valid'];
-  if (c.status === 'closed') return ['done', 'Decided' + (c.decided ? ': ' + c.decided : '')];
+  if (c.status === 'closed') { const chosen = c.decided || optionLabel(c, c.actionTaken); return ['done', 'Decided' + (chosen ? ': ' + chosen : '')]; }
   if (c.status === 'workflow' && c.analysisStatus === 'workflow') return ['wait', 'Waiting for Sam'];
-  if (c.status === 'workflow action triggered' || c.pending) return ['busy', 'Applying Sam\'s choice…'];
+  if (c.status === 'workflow action triggered') return ['busy', 'Applying Sam\'s choice…'];
   return ['busy', 'SCO is analysing…'];
 }
 
@@ -242,64 +296,107 @@ function renderCards() {
   if (!state.decisions.length) box.append(h('div', {class: 'panel muted'}, 'No issue yet: SCO creates them from the KPIs in a few seconds.'));
   for (const c of state.decisions) {
     const [cls, label] = cardStatus(c);
-    const open = c.status === 'workflow' && c.analysisStatus === 'workflow' && !c.pending;
-    const card = h('div', {class: 'card' + (cls === 'done' ? ' closed' : cls === 'self' ? ' auto' : '')},
+    const mine = deciding && deciding.issueId === c.issueId;
+    const open = c.status === 'workflow' && c.analysisStatus === 'workflow' && !deciding;
+    const card = h('div', {class: 'card' + (cls === 'done' ? ' closed' : cls === 'self' ? ' auto' : '') + (mine ? ' working' : '') + (flashed.has(c.issueId) ? ' changed' : '')},
       h('h3', {}, c.title),
-      h('div', {class: 'status ' + cls}, label),
+      mine ? h('div', {class: 'status busy', id: 'decidingStatus', 'aria-live': 'polite'}, decidingText())
+           : h('div', {class: 'status ' + cls}, label),
       c.rootCause ? h('p', {}, c.rootCause) : null,
       c.impact ? h('p', {class: 'why'}, c.impact) : null);
     if (c.scenario && c.scenario.options.length) {
       const rows = c.scenario.options.map((o, i) => h('tr', {},
         h('td', {}, String.fromCharCode(65 + i) + ' · ' + (o.description || o.rule), o.recommended ? h('span', {class: 'tag'}, 'SCO recommends') : null),
         h('td', {class: 'num'}, num(o.christmasBaskets)), h('td', {class: 'num'}, money(o.christmasMargin)), h('td', {class: 'num'}, num(o.lateBasketsLeftOut)),
-        h('td', {}, h('button', {class: o.recommended ? 'primary' : '', disabled: !open, onclick: () => decide(c, String(i + 1), String.fromCharCode(65 + i))}, 'Choose ' + String.fromCharCode(65 + i)))));
+        h('td', {}, choose(c, String(i + 1), String.fromCharCode(65 + i), 'Choose ' + String.fromCharCode(65 + i), o.recommended, open))));
       card.append(h('div', {class: 'panel'}, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'Scenario Analysis option'), h('th', {class: 'num'}, 'Baskets today'), h('th', {class: 'num'}, 'Margin'), h('th', {class: 'num'}, 'Late baskets left out'), h('th', {}, ''))),
         h('tbody', {}, rows))));
     } else if (c.options.length) {
       card.append(h('div', {class: 'options'}, c.options.map(o => h('div', {class: 'option' + (o.recommended ? ' rec' : '')},
         h('div', {class: 'text'}, h('div', {class: 'name'}, o.name, o.recommended ? h('span', {class: 'tag'}, 'recommended') : null), h('div', {class: 'desc'}, o.description)),
-        h('button', {class: o.recommended ? 'primary' : '', disabled: !open, onclick: () => decide(c, String(o.number), o.name)}, 'Choose')))));
+        choose(c, String(o.number), o.name, 'Choose', o.recommended, open)))));
     }
     box.append(card);
   }
 }
 
+// One decision at a time: the card that is working shows it, the other options wait (a decision can close another
+// issue, for example a confirmed truck ends the shortage).
+let deciding = null, decidingTimer = null;
+const flashed = new Set();
+function decidingText() {
+  if (!deciding) return '';
+  const secs = Math.round((Date.now() - deciding.started) / 1000);
+  return (deciding.sent ? 'SCO is applying ' + deciding.name + ' and closing the issue… ' : 'Sending ' + deciding.name + " to SCO's Workflow… ") + secs + ' s';
+}
+function choose(c, option, name, label, recommended, open) {
+  const spinning = deciding && deciding.issueId === c.issueId && deciding.option === option;
+  return h('button', {class: recommended ? 'primary' : '', disabled: !open || !!deciding, 'aria-busy': spinning ? 'true' : null,
+    onclick: () => decide(c, option, name)}, spinning ? [h('span', {class: 'btn-spin', 'aria-hidden': 'true'}), 'Applying…'] : label);
+}
+function stopDeciding() { deciding = null; clearInterval(decidingTimer); }
+
 async function decide(card, option, name) {
-  card.pending = true; card.decided = name; renderCards();
+  if (deciding) return;
+  deciding = {issueId: card.issueId, option, name, started: Date.now(), sent: false};
+  card.decided = name;
+  renderCards();
+  decidingTimer = setInterval(() => { const el = document.getElementById('decidingStatus'); if (el) el.textContent = decidingText(); }, 1000);
   try {
     await api('/decisions/' + encodeURIComponent(card.issueId), {method: 'POST', body: JSON.stringify({option})});
-    toast('Sent to SCO: ' + name + '. The analysis is applying it…', 6000);
-  } catch (e) { toast('SCO refused: ' + e.message, 8000); card.pending = false; renderCards(); return; }
+  } catch (e) { stopDeciding(); renderCards(); toast('SCO refused: ' + e.message, 8000); return; }
+  deciding.sent = true;
   const remembered = Object.fromEntries(state.decisions.map(c => [c.issueId, c.decided]));
-  for (let i = 0; i < 40; i++) {
-    await new Promise(r => setTimeout(r, 3000));
-    const next = await api('/brief');
-    for (const c of next.decisions) if (remembered[c.issueId]) c.decided = remembered[c.issueId];
-    const mine = next.decisions.find(c => c.issueId === card.issueId);
-    if (!mine || mine.status === 'closed') {
-      state = next; renderHeader(); renderKpis(); renderCards(); await loadPicklist(); await nextLot();
-      const others = next.decisions.filter(c => c.issueId !== card.issueId && c.resolutionType === 'noLongerValid').length;
-      toast('Done: ' + name + (others ? '. ' + others + ' other issue(s) closed by themselves.' : '.'), 7000);
-      return;
+  const closedBefore = new Set(state.decisions.filter(c => c.status === 'closed').map(c => c.issueId));
+  try {
+    for (let i = 0; i < 40; i++) {
+      await sleep(3000);
+      const next = await briefSoon();
+      if (!next) continue;
+      for (const c of next.decisions) if (remembered[c.issueId]) c.decided = remembered[c.issueId];
+      const mine = next.decisions.find(c => c.issueId === card.issueId);
+      if (!mine || mine.status === 'closed') {
+        stopDeciding();
+        const byThemselves = next.decisions.filter(c => c.issueId !== card.issueId && c.status === 'closed' && !closedBefore.has(c.issueId));
+        flashed.clear(); byThemselves.forEach(c => flashed.add(c.issueId)); flashed.add(card.issueId);
+        state = next; renderHeader(); renderKpis(); renderCards();
+        setTimeout(() => { flashed.clear(); }, 3000);
+        await loadPicklist(); await nextLot();
+        toast('Done: ' + name + (byThemselves.length ? '. Closed by themselves, the data no longer supports them: ' + byThemselves.map(c => c.title).join('; ') + '.' : '.'), 9000);
+        return;
+      }
     }
-  }
-  toast('Still applying: reload in a moment.', 6000);
+    stopDeciding(); renderCards(); toast('SCO is still applying the choice: reload in a moment.', 8000);
+  } catch (e) { stopDeciding(); renderCards(); toast(e.message, 8000); }
 }
 
+let pickDetail = false;
 async function loadPicklist() {
   const p = await api('/picklist');
-  document.getElementById('pickCount').textContent = '· ' + p.count + ' reservation lines';
+  document.getElementById('pickCount').textContent = p.count ? '· ' + p.lots.length + ' lots, ' + p.count + ' order lines' : '';
   const box = document.getElementById('picklist'); box.replaceChildren();
-  if (!p.count) { box.append(h('span', {class: 'muted'}, 'Nothing reserved yet. Sam\'s decisions on the lot, the shortage and the API fill it.')); return; }
-  const lines = p.lines.slice(0, 40);
+  if (!p.count) { box.append(h('span', {class: 'muted'}, "Nothing reserved yet. Sam's decisions on the lot, the shortage and the API fill it.")); return; }
+  const toggle = h('button', {onclick: () => { pickDetail = !pickDetail; loadPicklist(); }}, pickDetail ? 'Show by lot' : 'Show the ' + p.count + ' order lines');
+  box.append(h('div', {class: 'row', style: 'justify-content: space-between; margin-bottom: 6px'},
+    h('span', {class: 'muted'}, pickDetail ? 'One row per order line and component.' : 'One row per lot: what to take from the shelf, first-expiring lots first.'), toggle));
+  if (!pickDetail) {
+    box.append(h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Pick by'), h('th', {}, 'Component'), h('th', {}, 'Lot'), h('th', {class: 'num'}, 'Units'), h('th', {class: 'num'}, 'Order lines'), h('th', {}, 'Baskets'), h('th', {}, 'Decision'))),
+      h('tbody', {}, p.lots.map(l => h('tr', {},
+        h('td', {class: l.lotAtRisk ? 'risk' : ''}, when(l.pickBy), l.lotAtRisk ? ' · lot at risk' : ''),
+        h('td', {}, l.componentName), h('td', {}, h('code', {}, l.lotId.slice(0, 8))), h('td', {class: 'num'}, num(l.units)),
+        h('td', {class: 'num'}, num(l.orderLines)),
+        h('td', {}, Object.entries(l.baskets).map(([b, n]) => b + ' ×' + n).join(', ')),
+        h('td', {}, l.decisions.join(', ')))))));
+    return;
+  }
   box.append(h('table', {},
     h('thead', {}, h('tr', {}, h('th', {}, 'Pick by'), h('th', {}, 'Component'), h('th', {}, 'Lot'), h('th', {class: 'num'}, 'Units'), h('th', {}, 'Basket'), h('th', {}, 'Order line'), h('th', {}, 'Decision'))),
-    h('tbody', {}, lines.map(l => h('tr', {},
+    h('tbody', {}, p.lines.map(l => h('tr', {},
       h('td', {class: l.lotAtRisk ? 'risk' : ''}, when(l.pickBy), l.lotAtRisk ? ' · lot at risk' : ''),
       h('td', {}, l.componentName), h('td', {}, h('code', {}, l.lotId.slice(0, 8))), h('td', {class: 'num'}, num(l.quantity)),
       h('td', {}, l.basketId), h('td', {}, h('code', {}, l.salesOrderLineId.slice(0, 8))), h('td', {}, l.decisionType))))));
-  if (p.count > lines.length) box.append(h('div', {class: 'muted'}, '… and ' + (p.count - lines.length) + ' more lines (GET ' + API + '/picklist).'));
 }
 
 function showCurl() {
@@ -323,32 +420,63 @@ async function nextLot() {
   } catch (e) { box.append(h('p', {class: 'risk'}, e.message)); }
 }
 
+// Why the service used the recorded week instead of the mode asked for, in words for people.
+function fallbackText(mode, w) {
+  const day = d => new Date(d + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+  const from = state.clock.slice(0, 10), to = new Date(new Date(from + 'T12:00').getTime() + 3 * 86400000).toISOString().slice(0, 10);
+  const until = /to (\d{4}-\d{2}-\d{2})/.exec(w.why || '');
+  if (mode === 'historical') return "Open-Meteo's archive has no hours for " + day(from) + '–' + day(to) + ' yet'
+    + (until ? ' (it accepts dates up to ' + day(until[1]) + ' ' + until[1].slice(0, 4) + ')' : '') + ', so the recorded week is used.';
+  return 'The live forecast could not be fetched, so the recorded week is used.';
+}
+const WEATHER_LABEL = {replay: 'the recorded week (replay)', historical: "Open-Meteo's archive for the business days (historical)", live: 'the live forecast'};
 document.getElementById('weather').addEventListener('change', async ev => {
-  try { await api('/weather', {method: 'POST', body: JSON.stringify({mode: ev.target.value})}); toast('Weather mode ' + ev.target.value + ': the weather service is fetching. If it fails it falls back to replay.', 7000); setTimeout(loadAll, 6000); }
-  catch (e) { toast(e.message, 6000); }
+  const mode = ev.target.value, previous = state.weatherMode;
+  busy('Switching the weather to ' + WEATHER_LABEL[mode],
+    mode === 'replay' ? 'The weather service reads the recorded week again…' : 'The weather service is calling Open-Meteo through the Production…');
+  try {
+    await api('/weather', {method: 'POST', body: JSON.stringify({mode})});
+    // The service restarts, fetches, saves the readings, recomputes the risks, then notes the import.
+    let next = null;
+    for (let i = 0; i < 20; i++) {
+      await sleep(2000);
+      next = await briefSoon();
+      if (next && next.weather && next.weather.requested === mode) break;
+      if (i === 3) busyDetail('Still fetching. If Open-Meteo has no data for these days, the service falls back to the recorded week.');
+    }
+    busyDetail('Weather saved. Reading the risks and the issues again…');
+    await loadAll(); await nextLot();
+    idle();
+    const w = state.weather || {};
+    if (w.requested !== mode) toast('The weather service has not answered yet: reload in a moment.', 8000);
+    else if (w.used !== mode) toast(fallbackText(mode, w), 10000);
+    else toast('Weather: ' + w.hours + ' hours from ' + w.source + '.', 8000);
+  } catch (e) { idle(); ev.target.value = previous; toast(e.message, 8000); }
 });
 
 document.getElementById('reset').addEventListener('click', async () => {
   if (!confirm('Reset the demo? Every decision is undone and the four issues come back.')) return;
-  const btn = document.getElementById('reset'), banner = document.getElementById('banner');
-  btn.disabled = true; banner.style.display = 'block'; banner.textContent = 'Resetting the data…';
+  busy('Reset demo', 'Undoing every decision: reservations, received trucks, moved stock, issues…');
   try {
     await api('/reset', {method: 'POST'});
+    busyDetail('Data back to Monday 07:30. SCO is analysing the issues again…');
     for (let i = 0; i < 60; i++) {
-      await loadAll();
+      const next = await briefSoon();
+      if (!next) { await sleep(3000); continue; }
+      state = next; renderHeader(); renderKpis(); renderCards();
       const ready = state.decisions.filter(c => c.status === 'workflow' && c.analysisStatus === 'workflow').length;
-      banner.textContent = 'Reset done. SCO is analysing the issues: ' + ready + ' of 4 ready for Sam…';
+      busyDetail('Data back to Monday 07:30. SCO is analysing the issues: ' + ready + ' of 4 ready for Sam…');
       if (ready >= 4) break;
-      await new Promise(r => setTimeout(r, 3000));
+      await sleep(3000);
     }
-    await nextLot();
-    toast('Back to Monday 07:30: four issues waiting for Sam.', 6000);
-  } catch (e) { toast('Reset failed: ' + e.message, 8000); }
-  banner.style.display = 'none'; btn.disabled = false;
+    await loadPicklist(); await nextLot();
+    idle();
+    toast('Back to Monday 07:30: four issues waiting for Sam.', 7000);
+  } catch (e) { idle(); toast('Reset failed: ' + e.message, 8000); }
 });
 
 if (auth) loadAll().catch(e => { if (e.message !== '401') toast(e.message, 8000); }); else showLogin();
-setInterval(() => { if (auth && !document.hidden && state && state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) loadAll().catch(() => {}); }, 5000);
+setInterval(() => { if (auth && !busyOn && !deciding && !document.hidden && state && state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) loadAll().catch(() => {}); }, 5000);
 </script>
 </body>
 </html>

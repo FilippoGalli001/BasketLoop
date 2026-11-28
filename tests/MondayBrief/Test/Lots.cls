@@ -99,6 +99,16 @@ Method TestPickList()
 	do $$$AssertEquals(first.lotAtRisk, 1, "At-risk lot first")
 	do $$$AssertEquals(first.pickBy, "2026-12-14 16:46:00", "Its pick-by time")
 	do $$$AssertEquals(first.lotId, ..#LOT, "The 16:46 lot")
+	set lot = r.lots.%Get(0)
+	do $$$AssertEquals(lot.lotId, ..#LOT, "By lot: the 16:46 lot first")
+	do $$$AssertEquals(lot.units, 93, "By lot: all its 93 units")
+	do $$$AssertEquals(lot.orderLines, 47, "By lot: on 47 order lines")
+	do $$$AssertEquals(lot.baskets.PROD001 + lot.baskets.PROD008, 47, "By lot: PROD001 and PROD008 baskets")
+	set units = 0, iter = r.lots.%GetIterator()
+	while iter.%GetNext(, .l) { set units = units + l.units }
+	set all = 0, iter = r.lines.%GetIterator()
+	while iter.%GetNext(, .l) { set all = all + l.quantity }
+	do $$$AssertEquals(units, all, "By lot: same units as the lines")
 }
 
 ClassMethod Reasons(r As %DynamicObject) As %String [ Private ]

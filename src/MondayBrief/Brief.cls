@@ -97,7 +97,7 @@ ClassMethod Decision(pKpi As %String) As %DynamicObject
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ? ORDER BY ID DESC", issue.%Id())
 	if rs.%Next() {
 		set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(rs.ID)
-		set card.analysisStatus = a.status, card.rootCause = a.rootCauseAnalysis, card.impact = a.impactAnalysis
+		set card.analysisStatus = a.status, card.rootCause = a.rootCauseAnalysis, card.impact = a.impactAnalysis, card.actionTaken = a.actionTaken
 		for i=1:1:a.scenarios.Count() {
 			set o = a.scenarios.GetAt(i)
 			set opt = {"number": (o.optionNumber), "name": (o.optionName), "description": (o.description), "supportingData": (o.supportingData), "costImpact": (o.costImpact)}
