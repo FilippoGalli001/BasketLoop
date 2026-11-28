@@ -56,9 +56,7 @@ XData Definitions [ MimeType = application/json ]
     "status": "Active",
     "watchingThreshold": 5,
     "warningThreshold": 10,
-    "issueKpi": true,
-    "defaultIssueSeverity": 2,
-    "analysisService": "MondayBrief Inbound Delay Analysis",
+    "issueKpi": false,
     "deepseeKpiSpec": {
       "namespace": "SC",
       "cube": "SupplyShipmentCube",
@@ -69,6 +67,68 @@ XData Definitions [ MimeType = application/json ]
         "[estimatedVsRequestedDelivery].[H1].[status].&[Late]"
       ],
       "kpiDimensions": [{"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"}]
+    }
+  },
+  {
+    "name": "LotsAtRiskToday",
+    "label": "Lots leaving the 21-day window before the next pick",
+    "description": "Shippable lots with free units that drop below 21 days of shelf life before tomorrow's pick (business clock)",
+    "type": "DeepSee",
+    "baseObject": "RiskItem",
+    "status": "Active",
+    "watchingThreshold": 0,
+    "warningThreshold": 1,
+    "issueKpi": true,
+    "defaultIssueSeverity": 1,
+    "analysisService": "MondayBrief Lot At Risk Analysis",
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBRiskCube",
+      "kpiMeasure": "%COUNT",
+      "valueType": "raw",
+      "kpiConditions": ["[riskType].[H1].[riskType].&[LotAtRisk]", "[status].[H1].[status].&[Open]"],
+      "kpiDimensions": [{"name": "product", "label": "Component", "cubeDimension": "[product].[H1].[product]"}]
+    }
+  },
+  {
+    "name": "ShortageToday",
+    "label": "Components short for the orders due today",
+    "description": "Components short for the store orders due today, with a split of the free stock still to decide (business clock)",
+    "type": "DeepSee",
+    "baseObject": "RiskItem",
+    "status": "Active",
+    "watchingThreshold": 0,
+    "warningThreshold": 1,
+    "issueKpi": true,
+    "defaultIssueSeverity": 1,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBRiskCube",
+      "kpiMeasure": "%COUNT",
+      "valueType": "raw",
+      "kpiConditions": ["[riskType].[H1].[riskType].&[ComponentShortage]", "[status].[H1].[status].&[Open]"],
+      "kpiDimensions": [{"name": "product", "label": "Component", "cubeDimension": "[product].[H1].[product]"}]
+    }
+  },
+  {
+    "name": "DockCheckInToday",
+    "label": "Overdue trucks to check at the dock",
+    "description": "Components short today with trucks past their ETA, to confirm at the dock or to remind (business clock)",
+    "type": "DeepSee",
+    "baseObject": "RiskItem",
+    "status": "Active",
+    "watchingThreshold": 0,
+    "warningThreshold": 1,
+    "issueKpi": true,
+    "defaultIssueSeverity": 1,
+    "analysisService": "MondayBrief Dock Check-in Analysis",
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBRiskCube",
+      "kpiMeasure": "%COUNT",
+      "valueType": "raw",
+      "kpiConditions": ["[riskType].[H1].[riskType].&[DockCheckIn]", "[status].[H1].[status].&[Open]"],
+      "kpiDimensions": [{"name": "product", "label": "Component", "cubeDimension": "[product].[H1].[product]"}]
     }
   }
 ]
@@ -88,6 +148,9 @@ ClassMethod CreateAll() As %Status
 		set iter = defs.%GetIterator()
 		while iter.%GetNext(, .def) {
 			set name = def.name
+			// SCO copies the KPI description into each issue (SC.Data.Issue.description, MAXLEN 128); a longer one makes
+			// every issue save fail silently: kpiissues answers newIssue 0 and no error (DEVLOG §6, 28/11).
+			if $length(def.description) > 128 { $$$ThrowStatus($$$ERROR($$$GeneralError, "KPI "_name_": description longer than 128 characters")) }
 			if $isobject(##class(SC.Core.API.KPI.KpiApiImpl).GetKpiDefinitionByName(name)) {
 				set result = ##class(SC.Core.API.KPI.KpiApiImpl).UpdateKpiDefinition(name, def)
 			} else {

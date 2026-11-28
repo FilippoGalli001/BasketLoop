@@ -4,6 +4,9 @@ Class MondayBrief.Setup.Scenarios
 {
 
 /// Template for the scarce Christmas components. Context parameter: shipBy (last requested ship date in scope).
+/// Options: A oldest orders first, B most baskets, C oldest orders first plus a reminder to the nearest overdue truck.
+/// christmasBaskets is the last impact on purpose: SCO copies only the last impact into the issue options
+/// (supportingData), and the baskets are what Sam compares first.
 /// Names are alphanumeric only (SCO rejects others).
 XData Templates [ MimeType = application/json ]
 {
@@ -14,21 +17,24 @@ XData Templates [ MimeType = application/json ]
       {"name": "OldestFirst", "description": "Oldest orders first", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).OldestFirst()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"},
       {"name": "MostBaskets", "description": "Most baskets by the ship-by date", "type": "ObjectScript",
-       "expression": "##class(MondayBrief.SAM.Allocation).MostBaskets()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"}]},
+       "expression": "##class(MondayBrief.SAM.Allocation).MostBaskets()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"},
+      {"name": "OldestFirstRemind", "description": "Oldest orders first, and remind the supplier of the nearest overdue truck", "type": "ObjectScript",
+       "expression": "##class(MondayBrief.SAM.Allocation).OldestFirstRemind()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"}]},
     "validation": {"name": "MBAllocationChecks", "rules": [
       {"name": "HasAllocation", "description": "At least one basket served", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).HasAllocation()", "parameters": ["shipBy"]}]},
     "impact": {"name": "MBChristmasImpact", "rules": [
-      {"name": "christmasBaskets", "description": "Baskets served by the ship-by date", "type": "ObjectScript",
-       "expression": "##class(MondayBrief.SAM.Allocation).ImpactBaskets()", "parameters": ["shipBy"]},
       {"name": "christmasMargin", "description": "Margin of the baskets served", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).ImpactMargin()", "parameters": ["shipBy"]},
       {"name": "lateBasketsLeftOut", "description": "Baskets already past their requested ship date left out", "type": "ObjectScript",
-       "expression": "##class(MondayBrief.SAM.Allocation).ImpactLateLeftOut()", "parameters": ["shipBy"]}]},
+       "expression": "##class(MondayBrief.SAM.Allocation).ImpactLateLeftOut()", "parameters": ["shipBy"]},
+      {"name": "christmasBaskets", "description": "Baskets served by the ship-by date", "type": "ObjectScript",
+       "expression": "##class(MondayBrief.SAM.Allocation).ImpactBaskets()", "parameters": ["shipBy"]}]},
     "recommendation": "MondayBrief.SAM.RecommendMoreBaskets",
     "transformationValidationRulesMapping": [
       {"transformationRuleName": "OldestFirst", "validationRuleNames": ["HasAllocation"]},
-      {"transformationRuleName": "MostBaskets", "validationRuleNames": ["HasAllocation"]}]
+      {"transformationRuleName": "MostBaskets", "validationRuleNames": ["HasAllocation"]},
+      {"transformationRuleName": "OldestFirstRemind", "validationRuleNames": ["HasAllocation"]}]
   }
 ]
 }

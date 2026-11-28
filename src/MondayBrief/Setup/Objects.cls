@@ -21,6 +21,39 @@ XData Definitions [ MimeType = application/json ]
       {"name": "source", "dataType": "String", "required": 0, "description": "Where the reading comes from"},
       {"name": "isForecast", "dataType": "Boolean", "required": 0, "description": "1 when the value is a forecast"}
     ]
+  },
+  {
+    "objectName": "Reservation",
+    "description": "Units of an inventory lot set aside for a sales order line by one of Sam's decisions",
+    "attributes": [
+      {"name": "salesOrderLineId", "dataType": "String", "required": 1, "description": "Foreign key to SalesOrderLine"},
+      {"name": "salesOrderId", "dataType": "String", "required": 0, "description": "Foreign key to SalesOrder"},
+      {"name": "basketId", "dataType": "String", "required": 0, "description": "Product of the order line (the basket)"},
+      {"name": "componentId", "dataType": "String", "required": 1, "description": "Component (BOM item) reserved"},
+      {"name": "lotId", "dataType": "String", "required": 1, "description": "Foreign key to ProductInventory (the lot)"},
+      {"name": "quantity", "dataType": "Numeric", "required": 1, "description": "Units reserved"},
+      {"name": "decisionType", "dataType": "String", "required": 0, "description": "LotAtRisk, Allocation"},
+      {"name": "decisionId", "dataType": "String", "required": 0, "description": "Issue or scenario analysis behind the reservation"},
+      {"name": "status", "dataType": "String", "required": 1, "description": "Reserved, Picked or Released"},
+      {"name": "pickBy", "dataType": "DateTime", "required": 0, "description": "Latest pick time (business clock) for the lot to stay shippable"},
+      {"name": "reservedAt", "dataType": "DateTime", "required": 0, "description": "Business time of the reservation"}
+    ]
+  },
+  {
+    "objectName": "RiskItem",
+    "description": "A risk the Monday Brief engine found in the data; open risks become SCO issues through KPIs",
+    "attributes": [
+      {"name": "riskType", "dataType": "String", "required": 1, "description": "LotAtRisk, ComponentShortage or DockCheckIn"},
+      {"name": "subjectId", "dataType": "String", "required": 1, "description": "Object at risk (lot uid, component id or shipment uid)"},
+      {"name": "productId", "dataType": "String", "required": 0, "description": "Component concerned"},
+      {"name": "siteLocationId", "dataType": "String", "required": 0, "description": "Warehouse"},
+      {"name": "deadline", "dataType": "DateTime", "required": 0, "description": "When the risk turns into a loss (business clock)"},
+      {"name": "quantity", "dataType": "Numeric", "required": 0, "description": "Units at risk"},
+      {"name": "riskValue", "dataType": "Numeric", "required": 0, "description": "Purchase value at risk (USD)"},
+      {"name": "status", "dataType": "String", "required": 1, "description": "Open (a decision is needed), AwaitingSupply, Reminded or Resolved"},
+      {"name": "computedAt", "dataType": "DateTime", "required": 0, "description": "Business time of the last computation"},
+      {"name": "remindedAt", "dataType": "DateTime", "required": 0, "description": "Business time of the last reminder sent to the supplier"}
+    ]
   }
 ]
 }

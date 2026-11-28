@@ -5,8 +5,10 @@
 /// is served only if all its scarce components fit.
 /// Each transformation marks the served lines inside its own snapshot (SalesOrderLine.status = "MBAllocated"); the
 /// impacts read the snapshot back. Nothing touches the real tables.
-/// Perimeter: orders Open or PartialShip, requested ship date up to the ship-by date, quantity not shipped yet.
-/// Tie-break everywhere: requested ship date, order placed date, order id, line number.
+/// Perimeter: orders Open or PartialShip, requested ship date up to the ship-by date (the backlog due by today, in the
+/// Monday Brief issues: later orders wait for the inbound trucks), quantity not shipped yet, line not reserved yet.
+/// Stock: free units (quantity - quantityReserved) of shippable lots, so units reserved by another decision are not
+/// counted twice. Tie-break everywhere: requested ship date, order placed date, order id, line number.
 Class MondayBrief.SAM.Allocation
 {
 
@@ -18,6 +20,13 @@ ClassMethod OldestFirst(shipBy As %String, samRunContext As %DynamicObject, snap
 	quit ..Allocate("oldest", shipBy, samRunContext, snapshot)
 }
 
+/// Transformation "Oldest orders first, and remind the supplier of the nearest overdue truck" (option C): the same
+/// plan as OldestFirst; the call action also sends the reminder (MondayBrief.SAM.CallAction).
+ClassMethod OldestFirstRemind(shipBy As %String, samRunContext As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
+{
+	quit ..Allocate("oldest", shipBy, samRunContext, snapshot)
+}
+
 /// Transformation "Most baskets by the ship-by date": exact optimum of how many baskets of each kind to serve
 /// (most baskets, then most margin), then the oldest lines of each kind.
 ClassMethod MostBaskets(shipBy As %String, samRunContext As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
@@ -25,16 +34,49 @@ ClassMethod MostBaskets(shipBy As %String, samRunContext As %DynamicObject, snap
 	quit ..Allocate("most", shipBy, samRunContext, snapshot)
 }
 
+/// The lines a policy serves: served(lineId) = "". pPolicy: "oldest" or "most".
+ClassMethod Plan(pPolicy As %String, pShipBy As %String, snapshot, Output served, Output avail) As %Status
+{
+	kill served
+	set sc = ..Demand(pShipBy, snapshot, .lines, .avail, .use, .margin)
+	quit:'sc sc
+	if pPolicy = "most" {
+		do ..ServeMostBaskets(.lines, .avail, .use, .margin, .served)
+	} else {
+		do ..ServeOldestFirst(.lines, .avail, .use, .served)
+	}
+	quit $$$OK
+}
+
+/// Apply Sam's choice on the live data: compute the plan of the chosen rule on the real tables and reserve every
+/// served line (whole BOM, first expiring lots first). pResult = {rule, lines, failed, scarce: [components]}.
+ClassMethod Apply(pRule As %String, pShipBy As %String, pDecisionId As %String, Output pResult As %DynamicObject) As %Status
+{
+	set pResult = {"rule": (pRule), "lines": 0, "failed": 0, "scarce": []}
+	set policy = $case(pRule, "MostBaskets":"most", "OldestFirst":"oldest", "OldestFirstRemind":"oldest", :"")
+	quit:policy="" $$$ERROR($$$GeneralError, "Unknown allocation rule "_pRule)
+	set sc = ..Plan(policy, pShipBy, ##class(MondayBrief.SAM.LiveTables).%New(), .served, .avail)
+	quit:'sc sc
+	set comp = ""
+	for { set comp = $order(avail(comp)) quit:comp=""  do pResult.scarce.%Push(comp) }
+	set lineId = ""
+	for {
+		set lineId = $order(served(lineId)) quit:lineId=""
+		kill prefer
+		if ##class(MondayBrief.Reservations).ReserveLine(lineId, "Allocation", pDecisionId, .prefer) {
+			set pResult.lines = pResult.lines + 1
+		} else {
+			set pResult.failed = pResult.failed + 1
+		}
+	}
+	quit $$$OK
+}
+
 ClassMethod Allocate(policy As %String, shipBy As %String, samRunContext As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status [ Private ]
 {
 	set sc = $$$OK
 	try {
-		$$$ThrowOnError(..Demand(shipBy, snapshot, .lines, .avail, .use, .margin))
-		if policy = "most" {
-			do ..ServeMostBaskets(.lines, .avail, .use, .margin, .served)
-		} else {
-			do ..ServeOldestFirst(.lines, .avail, .use, .served)
-		}
+		$$$ThrowOnError(..Plan(policy, shipBy, snapshot, .served, .avail))
 		set lineId = "", n = 0
 		for {
 			set lineId = $order(served(lineId)) quit:lineId=""
@@ -149,10 +191,11 @@ ClassMethod Optimize(pSpec As %String) As %String [ Language = python ]
 
 /// The allocation problem as it stands in a snapshot.
 /// lines(sortKey) = $lb(lineId, basket, residual, requestedShipDate) for the lines that need a scarce component;
-/// avail(component) = shippable units; use(basket, component) = units per basket; margin(basket).
-ClassMethod Demand(shipBy As %String, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, Output lines, Output avail, Output use, Output margin) As %Status
+/// avail(component) = free shippable units of the scarce components; use(basket, component) = units per basket;
+/// margin(basket); need(component) = units the lines in the perimeter still need, for every component.
+ClassMethod Demand(shipBy As %String, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, Output lines, Output avail, Output use, Output margin, Output need) As %Status
 {
-	kill lines, avail, use, margin
+	kill lines, avail, use, margin, need
 	set sc = $$$OK
 	try {
 		do ..Margins(snapshot, .margin)
@@ -162,11 +205,13 @@ ClassMethod Demand(shipBy As %String, snapshot As SC.Core.Analytics.SAM.Data.Int
 		// snapshot.Query rewrites the SQL with sqlglot, which does not accept %EXACT.
 		set rs = ..Run(snapshot, "SELECT salesOrderLineId, quantityShipped FROM SC_Data.SalesShipmentLine", [])
 		while rs.%Next() { set shipped(rs.salesOrderLineId) = $get(shipped(rs.salesOrderLineId)) + rs.quantityShipped }
-		set sql = "SELECT l.uid, l.productId, l.quantity, l.lineNumber, o.uid AS orderId, o.requestedShipDate, o.orderPlacedDate "_
+		set sql = "SELECT l.uid, l.productId, l.quantity, l.lineNumber, l.status, o.uid AS orderId, o.requestedShipDate, o.orderPlacedDate "_
 			"FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId "_
 			"WHERE o.orderStatus IN ('Open','PartialShip') AND o.requestedShipDate <= ?"
 		set rs = ..Run(snapshot, sql, [].%Push(..EndOfDay(shipBy)))
 		while rs.%Next() {
+			// Lines reserved by an earlier decision are out of scope (status "Reserved", see MondayBrief.Reservations).
+			continue:rs.status="Reserved"
 			set residual = rs.quantity - $get(shipped(rs.uid), 0)
 			continue:residual<=0
 			set key = rs.requestedShipDate_"|"_rs.orderPlacedDate_"|"_rs.orderId_"|"_$justify(rs.lineNumber, 8)_"|"_rs.uid
@@ -174,10 +219,12 @@ ClassMethod Demand(shipBy As %String, snapshot As SC.Core.Analytics.SAM.Data.Int
 			set comp = ""
 			for { set comp = $order(bom(rs.productId, comp), 1, per) quit:comp=""  set need(comp) = $get(need(comp)) + (residual * per) }
 		}
-		set rs = ..Run(snapshot, "SELECT productId, expirationDate, quantity FROM SC_Data.ProductInventory WHERE quantity > 0", [])
+		set rs = ..Run(snapshot, "SELECT productId, expirationDate, quantity, quantityReserved, status FROM SC_Data.ProductInventory WHERE quantity > 0", [])
 		while rs.%Next() {
+			continue:rs.status="Clearance"
 			continue:##class(MondayBrief.Cube.Util).ShelfStatus(rs.expirationDate, rs.quantity)'="Shippable"
-			set stock(rs.productId) = $get(stock(rs.productId)) + rs.quantity
+			set free = rs.quantity - (+rs.quantityReserved)
+			set:free>0 stock(rs.productId) = $get(stock(rs.productId)) + free
 		}
 		set comp = ""
 		for { set comp = $order(need(comp), 1, units) quit:comp=""  set:units>$get(stock(comp), 0) avail(comp) = +$get(stock(comp), 0) }

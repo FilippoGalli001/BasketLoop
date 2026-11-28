@@ -4,17 +4,31 @@
 Class MondayBrief.Setup.Install
 {
 
-/// Name of the production host that analyzes late inbound shipments (also referenced by the KPI analysisService).
-Parameter INBOUNDANALYSIS = "MondayBrief Inbound Delay Analysis";
-
 /// Workflow role and production host that receive Sam's decision tasks.
 Parameter WORKFLOWROLE = "MondayBrief Sam";
+
+/// Issue analysis process for lots leaving the 21-day window (KPI LotsAtRiskToday), with Workflow.
+Parameter LOTRISKANALYSIS = "MondayBrief Lot At Risk Analysis";
 
 /// Issue analysis process paired with the scarce-component scenario template (no Workflow allowed in it).
 Parameter SHORTAGEANALYSIS = "MondayBriefComponentShortage";
 
 /// Call action host run when Sam resolves a scenario analysis (name without spaces, see DEVLOG gotchas).
 Parameter SAMCALLACTION = "MondayBriefSAMCallAction";
+
+/// Issue analysis process for overdue trucks of a component short today (KPI DockCheckInToday), with Workflow.
+Parameter DOCKANALYSIS = "MondayBrief Dock Check-in Analysis";
+
+/// Operation that sends reminders to the supplier portal over REST.
+Parameter PORTAL = "MondayBrief Supplier Portal";
+
+/// Production service of the risk engine: refresh at start, then starts the shortage analyses (every 5 s).
+Parameter RISKSERVICE = "MondayBrief Risk Engine";
+
+/// Mock supplier portal: a service of the Production listening on this port inside the container (not published).
+Parameter MOCKPORTAL = "MondayBrief Mock Supplier Portal";
+
+Parameter MOCKPORTALPORT = 9981;
 
 /// Outbound HTTPS configuration (Open-Meteo, IPM registry).
 Parameter SSLCONFIG = "MondayBrief.SSL";
@@ -23,7 +37,7 @@ Parameter SSLCONFIG = "MondayBrief.SSL";
 Parameter WEBAPP = "/csp/mondaybrief";
 
 /// Our cubes. SCO's tasks only build and synchronize SCO's own cubes, so these are built by our code.
-Parameter CUBES = "MBInventoryCube,MBHumidityCube";
+Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
 
 /// SCO tasks paused during the install: the master task (every minute) synchronizes cubes and creates KPI issues,
 /// which would race with the cube build (#20005 lock error) and leave build-time issues in the image.
@@ -61,6 +75,9 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(..Workflow())
 		$$$ThrowOnError(##class(MondayBrief.Setup.Scenarios).CreateAll())
 		$$$ThrowOnError(##class(MondayBrief.Setup.Kpis).CreateAll())
+		// Risks of the business clock, computed into the image; SCO turns them into issues once the container runs.
+		$$$ThrowOnError(##class(MondayBrief.Risk.Engine).Refresh(0))
+		write "Risks: ", ..Count("SC_Data.RiskItem WHERE status = 'Open'"), " open", !
 	} catch ex {
 		set sc = ex.AsStatus()
 	}
@@ -218,11 +235,23 @@ ClassMethod BuildOwnCubes() As %Status
 
 ClassMethod Production() As %Status
 {
-	set sc = ##class(MondayBrief.Setup.Production).AddItem(..#INBOUNDANALYSIS, "MondayBrief.BP.InboundDelayAnalysis")
-	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#WORKFLOWROLE, "EnsLib.Workflow.Operation")
+	set sc = ##class(MondayBrief.Setup.Production).AddItem(..#WORKFLOWROLE, "EnsLib.Workflow.Operation")
 	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#SHORTAGEANALYSIS, "MondayBrief.BP.ComponentShortageAnalysis")
 	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#SAMCALLACTION, "MondayBrief.SAM.CallAction")
-	write:sc "Production: 4 Monday Brief hosts", !
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#LOTRISKANALYSIS, "MondayBrief.BP.LotAtRiskAnalysis")
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#DOCKANALYSIS, "MondayBrief.BP.DockCheckInAnalysis")
+	set portal("Adapter:HTTPServer") = "localhost", portal("Adapter:HTTPPort") = ..#MOCKPORTALPORT, portal("Adapter:URL") = "/reminders"
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#PORTAL, "MondayBrief.Supplier.PortalOperation", 1, 1, .portal)
+	set mock("Adapter:Port") = ..#MOCKPORTALPORT
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#MOCKPORTAL, "MondayBrief.Supplier.MockPortal", 1, 1, .mock)
+	set engine("Adapter:CallInterval") = 5
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#RISKSERVICE, "MondayBrief.Risk.Service", 1, 1, .engine)
+	write:sc "Production: 8 Monday Brief hosts", !
+	// SCO's issue analysis queue polls every 30 s and hands over a few issues per poll: at 2 s, the issues of a fresh
+	// container reach Sam in about 30 s instead of minutes (measured 28/11).
+	set queue("Adapter:CallInterval") = 2
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem("Queue Issue Analysis", "SC.Core.BP.Service.QueueIssueAnalysis", 1, 1, .queue)
+	write:sc "Production: issue analysis queue every 2 s", !
 	quit sc
 }
 

@@ -25,11 +25,20 @@ ClassMethod AddItem(pName As %String, pClassName As %String, pEnabled As %Boolea
 		set item.ClassName = pClassName
 		set item.Enabled = pEnabled
 		set item.PoolSize = pPoolSize
+		// pSettings("Target:Name") = value, e.g. pSettings("Adapter:CallInterval") = 2
 		set key = ""
 		for {
 			set key = $order(pSettings(key)) quit:key=""
-			set target = $piece(key, ":", 1), name = $piece(key, ":", 2)
-			do item.UpdateSetting(name, pSettings(key), target)
+			set target = $piece(key, ":", 1), name = $piece(key, ":", 2), setting = ""
+			for j=1:1:item.Settings.Count() {
+				if (item.Settings.GetAt(j).Name = name) && (item.Settings.GetAt(j).Target = target) { set setting = item.Settings.GetAt(j) quit }
+			}
+			if setting = "" {
+				set setting = ##class(Ens.Config.Setting).%New()
+				set setting.Name = name, setting.Target = target
+				do item.Settings.Insert(setting)
+			}
+			set setting.Value = pSettings(key)
 		}
 		$$$ThrowOnError(prod.%Save())
 		$$$ThrowOnError(prod.SaveToClass())

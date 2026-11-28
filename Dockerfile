@@ -16,6 +16,9 @@ COPY --chown=irisowner:irisowner iris.script iris.script
 
 # Install Monday Brief into the SC namespace at build time (see iris.script for the order of the steps).
 # iris.script terminates with a non-zero exit code on any error, so a broken install fails the build.
-RUN iris start IRIS \
+# /tmp/mondaybrief.building (this step only) keeps the Monday Brief risk engine service idle: no issue in the image.
+RUN touch /tmp/mondaybrief.building \
+ && iris start IRIS \
  && iris session IRIS < iris.script \
- && iris stop IRIS quietly
+ && iris stop IRIS quietly \
+ && rm /tmp/mondaybrief.building

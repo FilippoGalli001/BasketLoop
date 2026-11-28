@@ -1,0 +1,217 @@
+/// Monday Brief risk engine. Finds risks in the data and keeps one RiskItem per risk (custom SCO object). Open risks
+/// become SCO issues through KPIs with issueKpi=true on the risk cube; when a risk goes away (Sam acted, or the data
+/// changed) it leaves the Open status and SCO closes its issue as noLongerValid.
+/// Risk types:
+/// - LotAtRisk: a shippable lot with free units leaves the 21-day window before the next pick;
+/// - ComponentShortage: the backlog due by today needs more of a component than its free shippable stock. Open only
+///   while a decision is possible (some line of the backlog can be served whole from the free stock), otherwise
+///   AwaitingSupply, so a decision taken never brings back the same issue;
+/// - DockCheckIn: a component is short today and trucks carrying it are past their ETA; subject = the nearest truck.
+///   Reminded (not Open) for the rest of the business day after a reminder to its supplier.
+/// SCO's tasks only build SCO's own cubes, so Refresh rebuilds ours and asks SCO to update the KPI issues right away.
+Class MondayBrief.Risk.Engine
+{
+
+/// Our cubes, rebuilt on every refresh (cubes on custom objects do not support %SynchronizeCube).
+Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
+
+/// KPIs whose issues are updated after a refresh.
+Parameter KPIS = "LotsAtRiskToday,ShortageToday,DockCheckInToday";
+
+/// Risk types computed here (open risks of these types that are not found again are resolved).
+Parameter TYPES = "LotAtRisk,ComponentShortage,DockCheckIn";
+
+/// The shortage issues have no analysis service in their KPI (a KPI cannot name a scenario template): the engine
+/// starts their analysis with this BPL host and template.
+Parameter SHORTAGEKPI = "ShortageToday";
+
+Parameter SHORTAGEPROCESS = "MondayBriefComponentShortage";
+
+Parameter SHORTAGETEMPLATE = "MBScarceComponents";
+
+/// Recompute every risk, rebuild our cubes and (pIssues=1) update the KPI issues and start the shortage analyses.
+ClassMethod Refresh(pIssues As %Boolean = 1) As %Status
+{
+	set sc = $$$OK
+	try {
+		$$$ThrowOnError(..ComputeRisks(##class(MondayBrief.Clock).Now()))
+		for i=1:1:$length(..#CUBES, ",") { $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube($piece(..#CUBES, ",", i), 0, 0)) }
+		if pIssues {
+			$$$ThrowOnError(..UpdateIssues())
+			$$$ThrowOnError(..StartShortageAnalyses())
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Release reservations that can no longer ship, then recompute the risks of every type at pNow. No cube, no issue.
+ClassMethod ComputeRisks(pNow As %String) As %Status
+{
+	set sc = $$$OK
+	try {
+		$$$ThrowOnError(##class(MondayBrief.Reservations).ReleaseInvalid())
+		$$$ThrowOnError(..LotsAtRisk(pNow, .found))
+		$$$ThrowOnError(..Shortages(pNow, .found))
+		// Risks of our types that were not found again are resolved.
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, uid, riskType FROM SC_Data.RiskItem WHERE status <> 'Resolved'")
+		while rs.%Next() {
+			continue:$data(found(rs.uid))
+			continue:(","_..#TYPES_",")'[(","_rs.riskType_",")
+			set risk = ##class(SC.Data.RiskItem).%OpenId(rs.ID)
+			set risk.status = "Resolved", risk.computedAt = pNow
+			$$$ThrowOnError(risk.%Save())
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Lots at risk: shippable lots with free units that leave the 21-day window before the next pick (one day after the
+/// business clock). One RiskItem per lot: uid LOTRISK-<lot uid>, deadline = expiration - 21 days.
+ClassMethod LotsAtRisk(pNow As %String, Output found) As %Status
+{
+	kill found
+	set sc = $$$OK
+	try {
+		set next = $zdatetimeh(pNow, 3), next = ($piece(next, ",") + 1)_","_$piece(next, ",", 2)
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ProductInventory WHERE quantity > 0")
+		while rs.%Next() {
+			set lotId = rs.uid
+			continue:'##class(MondayBrief.Reservations).IsShippable(lotId)
+			set free = ##class(MondayBrief.Reservations).Free(lotId)
+			continue:free<=0
+			set pickBy = ##class(MondayBrief.Reservations).PickBy(lotId)
+			continue:pickBy=""
+			set h = $zdatetimeh(pickBy, 3)
+			continue:($piece(h, ",") > $piece(next, ","))||(($piece(h, ",") = $piece(next, ","))&&($piece(h, ",", 2) > $piece(next, ",", 2)))
+			set lot = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.ProductInventory", lotId)
+			set uid = "LOTRISK-"_lotId
+			set risk = ..Risk(uid)
+			set risk.riskType = "LotAtRisk", risk.subjectId = lotId, risk.productId = lot.productId
+			set risk.siteLocationId = lot.siteLocationId, risk.deadline = pickBy, risk.quantity = free
+			set risk.riskValue = $fnumber(free * ##class(MondayBrief.Cube.Util).UnitCost(lot.productId), "", 2)
+			set risk.status = "Open", risk.computedAt = pNow
+			$$$ThrowOnError(risk.%Save())
+			set found(uid) = ""
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Shortage of today and dock check-in, one risk of each per component short for the backlog due by today.
+/// SHORTAGE-<component>: quantity = units short (need - free shippable stock); Open if the oldest-first plan on the
+/// free stock still serves a line that uses the component, else AwaitingSupply.
+/// DOCK-<component>: subject = nearest overdue truck carrying it, deadline = its expected arrival, quantity = units
+/// short; Open, or Reminded if its supplier was reminded on this business day.
+ClassMethod Shortages(pNow As %String, ByRef found) As %Status
+{
+	set sc = $$$OK
+	try {
+		set today = $piece(pNow, " ", 1), live = ##class(MondayBrief.SAM.LiveTables).%New()
+		$$$ThrowOnError(##class(MondayBrief.SAM.Allocation).Demand(today, live, .lines, .avail, .use, .margin, .need))
+		$$$ThrowOnError(##class(MondayBrief.SAM.Allocation).Plan("oldest", today, live, .served))
+		// Components a decision can still serve: used by a line the oldest-first plan serves.
+		set key = ""
+		for {
+			set key = $order(lines(key), 1, line) quit:key=""
+			continue:'$data(served($list(line, 1)))
+			set comp = ""
+			for { set comp = $order(use($list(line, 2), comp)) quit:comp=""  set decidable(comp) = "" }
+		}
+		set comp = ""
+		for {
+			set comp = $order(avail(comp), 1, free) quit:comp=""
+			set short = need(comp) - free
+			set uid = ..ShortageUid(comp), risk = ..Risk(uid)
+			set risk.riskType = "ComponentShortage", risk.subjectId = comp, risk.productId = comp
+			set risk.deadline = today_" 23:59:59", risk.quantity = short
+			set risk.status = $select($data(decidable(comp)):"Open", 1:"AwaitingSupply"), risk.computedAt = pNow
+			$$$ThrowOnError(risk.%Save())
+			set found(uid) = ""
+			$$$ThrowOnError(##class(MondayBrief.Inbound).OverdueTrucks(comp, .trucks))
+			continue:'$data(trucks(1), truck)
+			set uid = ..DockUid(comp), risk = ..Risk(uid)
+			set reminded = (risk.remindedAt '= "") && ($piece(risk.remindedAt, " ", 1) = today)
+			set risk.riskType = "DockCheckIn", risk.subjectId = $list(truck, 1), risk.productId = comp
+			set risk.deadline = $list(truck, 4), risk.quantity = short
+			set risk.status = $select(reminded:"Reminded", 1:"Open"), risk.computedAt = pNow
+			$$$ThrowOnError(risk.%Save())
+			set found(uid) = ""
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+ClassMethod ShortageUid(pComponent As %String) As %String
+{
+	quit "SHORTAGE-"_pComponent
+}
+
+ClassMethod DockUid(pComponent As %String) As %String
+{
+	quit "DOCK-"_pComponent
+}
+
+/// True if the decision Sam took on an issue can still be applied: the risk is Open and the issue is not closed
+/// (an issue closes by itself as noLongerValid while its BPL waits for Sam in the Workflow inbox).
+ClassMethod IsActionable(pRiskUid As %String, pIssueUid As %String, Output pWhy As %String) As %Boolean
+{
+	set pWhy = ""
+	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", pRiskUid)
+	if '$isobject(risk) { set pWhy = "risk "_pRiskUid_" not found" quit 0 }
+	if risk.status '= "Open" { set pWhy = "risk "_pRiskUid_" is "_risk.status quit 0 }
+	set issue = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.Issue", pIssueUid)
+	if $isobject(issue) && (issue.status = "closed") { set pWhy = "issue already closed ("_issue.resolutionType_")" quit 0 }
+	quit 1
+}
+
+/// Ask SCO to create the issues of new risks and close those of resolved ones now (POST /scbi/v1/kpiissues),
+/// instead of waiting for the next run of the master task.
+ClassMethod UpdateIssues() As %Status
+{
+	set sc = $$$OK
+	new %response
+	set %response = ##class(%CSP.Response).%New()
+	for i=1:1:$length(..#KPIS, ",") {
+		set result = ##class(scbiAPI.impl).UpdateKpiIssues({"kpi": ($piece(..#KPIS, ",", i))})
+		set json = $select($isobject(result):result.%ToJSON(), 1:$get(result))
+		if (json [ """Error""") || (json [ """error""") { set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "KPI issues "_$piece(..#KPIS, ",", i)_": "_json)) }
+	}
+	quit sc
+}
+
+/// Start the analysis of every open shortage issue that has none yet: the component shortage BPL, then Scenario
+/// Analysis with the scarce-component template on the backlog due by today (POST /scbi/v1/runissueanalysis).
+ClassMethod StartShortageAnalyses() As %Status
+{
+	set sc = $$$OK
+	new %response
+	set %response = ##class(%CSP.Response).%New()
+	set today = $piece(##class(MondayBrief.Clock).Now(), " ", 1)
+	set sql = "SELECT i.uid FROM SC_Data.Issue i WHERE i.triggerObjectId = ? AND i.status = 'open' "_
+		"AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)"
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ..#SHORTAGEKPI)
+	while rs.%Next() {
+		set body = {"processName": (..#SHORTAGEPROCESS), "templateName": (..#SHORTAGETEMPLATE), "contexts": [{"parameterName": "shipBy", "value": (today)}]}
+		set result = ##class(scbiAPI.impl).RunIssueAnalysis(rs.uid, body)
+		set json = $select($isobject(result):result.%ToJSON(), 1:$get(result))
+		if (json [ """Error""") || (json [ """error""") { set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "Shortage analysis of "_rs.uid_": "_json)) }
+	}
+	quit sc
+}
+
+ClassMethod Risk(pUid As %String) As SC.Data.RiskItem [ Private ]
+{
+	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", pUid)
+	set:'$isobject(risk) risk = ##class(SC.Data.RiskItem).%New(), risk.uid = pUid
+	quit risk
+}
+
+}

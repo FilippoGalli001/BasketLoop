@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# End-to-end check of Sam's two flows on the shortage of today, each on a fresh container of the built image
+# (docker compose up --force-recreate). Run from the repository root after "docker compose build".
+#   flow (b): Sam decides the candy cane shortage with option C (oldest orders first + reminder): 39 lines reserved,
+#             one reminder to the mock supplier portal, the shortage issue closed by Sam's decision (bpl), the dock
+#             issue closed by itself (noLongerValid), no new issue after a minute;
+#   flow (a): Sam confirms the nearest truck at the dock first: 3 lots, 510 candy canes, the dock issue closed by Sam's
+#             decision, the shortage issue closed by itself.
+# Expected numbers: scripts/reference_dock.py. Also checks that the risk engine service stayed idle during the build.
+set -u
+P=$(grep MB_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
+ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
+sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
+while rs.%Next() { write "=", rs.%GetData(1), ! }
+halt
+EOS
+}
+issue() { sql "SELECT status||' '||NVL(resolutionType,'') FROM SC_Data.Issue WHERE triggerObjectId = '$1' ORDER BY ID DESC" | head -1; }
+fresh() {
+  docker compose up -d --force-recreate > /dev/null 2>&1
+  for i in $(seq 1 60); do
+    n=$(sql "SELECT COUNT(*) FROM SC_Data.Issue i WHERE i.status = 'workflow'")
+    [ "${n:-0}" = 3 ] && break; sleep 3
+  done
+  ok "three issues waiting for Sam" "${n:-0}" 3
+  ok "risk engine idle during the build" "$(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'MondayBrief Risk Engine' AND Text %STARTSWITH 'Risk engine refresh'")" 1
+}
+decide() {
+  uid=$(sql "SELECT uid FROM SC_Data.Issue WHERE triggerObjectId = '$1' AND status = 'workflow'")
+  curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -d "{\"comment\":\"e2e\",\"selectedOption\":\"$2\"}" "$B/scbi/v1/completeissueworkflow/$uid"
+  sleep 25
+}
+
+echo "== flow (b): option C without a confirmed truck"
+fresh
+decide ShortageToday 3
+ok "lines reserved" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 39
+ok "candy canes reserved" "$(sql "SELECT SUM(quantityReserved) FROM SC_Data.ProductInventory WHERE productId = 'PART001'")" 70
+ok "reminders to the supplier portal" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName = 'MondayBrief.Msg.SupplierReminder'")" 1
+ok "shortage issue" "$(issue ShortageToday)" "closed bpl"
+ok "dock issue" "$(issue DockCheckInToday)" "closed noLongerValid"
+sleep 65
+ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 3
+
+echo "== flow (a): truck confirmed before the decision"
+fresh
+decide DockCheckInToday 1
+ok "candy canes in stock" "$(sql "SELECT SUM(quantity) FROM SC_Data.ProductInventory WHERE productId = 'PART001'")" 510
+ok "lots received" "$(sql "SELECT COUNT(*) FROM SC_Data.ProductInventory WHERE lotNumber = 'd9882c88-e199-4d8b-a7c6-42243814230c'")" 3
+ok "truck" "$(sql "SELECT status FROM SC_Data.SupplyShipment WHERE uid = 'd9882c88-e199-4d8b-a7c6-42243814230c'")" Delivered
+ok "dock issue" "$(issue DockCheckInToday)" "closed bpl"
+ok "shortage issue" "$(issue ShortageToday)" "closed noLongerValid"
+
+[ $FAIL = 0 ] && echo "E2E PASSED" || { echo "E2E FAILED"; exit 1; }
