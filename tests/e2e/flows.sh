@@ -21,9 +21,9 @@ fresh() {
   docker compose up -d --force-recreate > /dev/null 2>&1
   for i in $(seq 1 60); do
     n=$(sql "SELECT COUNT(*) FROM SC_Data.Issue i WHERE i.status = 'workflow'")
-    [ "${n:-0}" = 3 ] && break; sleep 3
+    [ "${n:-0}" = 4 ] && break; sleep 3
   done
-  ok "three issues waiting for Sam" "${n:-0}" 3
+  ok "issues waiting for Sam (lot, shortage, truck, humidity)" "${n:-0}" 4
   ok "risk engine idle during the build" "$(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'MondayBrief Risk Engine' AND Text %STARTSWITH 'Risk engine refresh'")" 1
 }
 decide() {
@@ -40,9 +40,9 @@ ok "candy canes reserved" "$(sql "SELECT SUM(quantityReserved) FROM SC_Data.Prod
 ok "reminders to the supplier portal" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName = 'MondayBrief.Msg.SupplierReminder'")" 1
 ok "shortage issue" "$(issue ShortageToday)" "closed bpl"
 ok "dock issue" "$(issue DockCheckInToday)" "closed noLongerValid"
-ok "tasks in Sam's inbox (the lot only)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 1
+ok "tasks in Sam's inbox (lot and humidity)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 2
 sleep 65
-ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 3
+ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 4
 
 echo "== flow (a): truck confirmed before the decision"
 fresh

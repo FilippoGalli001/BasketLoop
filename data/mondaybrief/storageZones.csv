@@ -1,0 +1,4 @@
+ZoneId,Name,OutdoorAirShare
+ZONE-DOORS,Racks by the loading doors,0.5
+ZONE-CENTRAL,Central racks,0.1
+ZONE-CHOC,Chocolate room (closed),0

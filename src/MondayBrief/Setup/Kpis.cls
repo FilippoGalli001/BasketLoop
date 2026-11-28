@@ -130,6 +130,46 @@ XData Definitions [ MimeType = application/json ]
       "kpiConditions": ["[riskType].[H1].[riskType].&[DockCheckIn]", "[status].[H1].[status].&[Open]"],
       "kpiDimensions": [{"name": "product", "label": "Component", "cubeDimension": "[product].[H1].[product]"}]
     }
+  },
+  {
+    "name": "ZoneHumidityNext72h",
+    "label": "Highest storage zone humidity in the next 72 hours",
+    "description": "Highest relative humidity of each storage zone in the next 72 hours (GCCA candy guidance: watch above 50%, alarm above 60%)",
+    "type": "DeepSee",
+    "baseObject": "HumidityReading",
+    "status": "Active",
+    "watchingThreshold": 50,
+    "warningThreshold": 60,
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBHumidityCube",
+      "kpiMeasure": "maxHumidity",
+      "valueType": "raw",
+      "kpiConditions": ["[window].[H1].[window].&[Next72h]", "[zoneKind].[H1].[zoneKind].&[Indoor]"],
+      "kpiDimensions": [{"name": "zone", "label": "Zone", "cubeDimension": "[zone].[H1].[zone]"}]
+    }
+  },
+  {
+    "name": "HumidityRiskNext72h",
+    "label": "Humid zones with sensitive stock in the next 72 hours",
+    "description": "Storage zones above 60% RH in the next 72 hours that hold sensitive shippable stock (business clock)",
+    "type": "DeepSee",
+    "baseObject": "RiskItem",
+    "status": "Active",
+    "watchingThreshold": 0,
+    "warningThreshold": 1,
+    "issueKpi": true,
+    "defaultIssueSeverity": 1,
+    "analysisService": "MondayBrief Humidity Analysis",
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBRiskCube",
+      "kpiMeasure": "%COUNT",
+      "valueType": "raw",
+      "kpiConditions": ["[riskType].[H1].[riskType].&[HumidityRisk]", "[status].[H1].[status].&[Open]"],
+      "kpiDimensions": [{"name": "product", "label": "Component", "cubeDimension": "[product].[H1].[product]"}]
+    }
   }
 ]
 }

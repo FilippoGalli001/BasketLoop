@@ -7,7 +7,9 @@
 ///   while a decision is possible (some line of the backlog can be served whole from the free stock), otherwise
 ///   AwaitingSupply, so a decision taken never brings back the same issue;
 /// - DockCheckIn: a component is short today and trucks carrying it are past their ETA; subject = the nearest truck.
-///   Reminded (not Open) for the rest of the business day after a reminder to its supplier.
+///   Reminded (not Open) for the rest of the business day after a reminder to its supplier;
+/// - HumidityRisk: a storage zone holds sensitive stock and its RH goes above 60% in the next 72 hours (MondayBrief.Humidity).
+///   Accepted (not Open) when Sam keeps the stock there, for as long as the first hour above 60% stays the same.
 /// SCO's tasks only build SCO's own cubes, so Refresh rebuilds ours and asks SCO to update the KPI issues right away.
 Class MondayBrief.Risk.Engine
 {
@@ -16,10 +18,10 @@ Class MondayBrief.Risk.Engine
 Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
 
 /// KPIs whose issues are updated after a refresh.
-Parameter KPIS = "LotsAtRiskToday,ShortageToday,DockCheckInToday";
+Parameter KPIS = "LotsAtRiskToday,ShortageToday,DockCheckInToday,HumidityRiskNext72h";
 
 /// Risk types computed here (open risks of these types that are not found again are resolved).
-Parameter TYPES = "LotAtRisk,ComponentShortage,DockCheckIn";
+Parameter TYPES = "LotAtRisk,ComponentShortage,DockCheckIn,HumidityRisk";
 
 /// The shortage issues have no analysis service in their KPI (a KPI cannot name a scenario template): the engine
 /// starts their analysis with this BPL host and template.
@@ -55,6 +57,7 @@ ClassMethod ComputeRisks(pNow As %String) As %Status
 		$$$ThrowOnError(##class(MondayBrief.Reservations).ReleaseInvalid())
 		$$$ThrowOnError(..LotsAtRisk(pNow, .found))
 		$$$ThrowOnError(..Shortages(pNow, .found))
+		$$$ThrowOnError(..HumidityRisks(pNow, .found))
 		// Risks of our types that were not found again are resolved.
 		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, uid, riskType FROM SC_Data.RiskItem WHERE status <> 'Resolved'")
 		while rs.%Next() {
@@ -141,6 +144,34 @@ ClassMethod Shortages(pNow As %String, ByRef found) As %Status
 			set risk.riskType = "DockCheckIn", risk.subjectId = $list(truck, 1), risk.productId = comp
 			set risk.deadline = $list(truck, 4), risk.quantity = short
 			set risk.status = $select(reminded:"Reminded", 1:"Open"), risk.computedAt = pNow
+			$$$ThrowOnError(risk.%Save())
+			set found(uid) = ""
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// One HUMIDITY-<zone> risk per storage zone with sensitive stock and an hour above 60% RH in the next 72 hours:
+/// deadline = first hour above 60%, quantity and value = sensitive stock, productId = its largest component.
+ClassMethod HumidityRisks(pNow As %String, ByRef found) As %Status
+{
+	set sc = $$$OK
+	try {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.StorageZone")
+		while rs.%Next() {
+			set zone = rs.uid
+			$$$ThrowOnError(##class(MondayBrief.Humidity).Outlook(zone, pNow, .firstWarn))
+			continue:firstWarn=""
+			$$$ThrowOnError(##class(MondayBrief.Humidity).SensitiveStock(zone, .units, .value, , .main))
+			continue:units<=0
+			set uid = ##class(MondayBrief.Humidity).RiskUid(zone), risk = ..Risk(uid)
+			set accepted = (risk.status = "Accepted") && (risk.deadline = firstWarn)
+			set risk.riskType = "HumidityRisk", risk.subjectId = zone, risk.productId = main
+			set risk.siteLocationId = ##class(MondayBrief.Humidity).#SITE, risk.deadline = firstWarn
+			set risk.quantity = units, risk.riskValue = $fnumber(value, "", 2)
+			set risk.status = $select(accepted:"Accepted", 1:"Open"), risk.computedAt = pNow
 			$$$ThrowOnError(risk.%Save())
 			set found(uid) = ""
 		}

@@ -93,7 +93,7 @@ ClassMethod Contents(pShipmentId As %String) As %String
 
 /// Sam confirms the truck at the dock: one lot per shipment line, then the shipment is Delivered at the business clock.
 /// The lot expires on the latest expiration date of the lots of that component in stock (declared assumption: the
-/// shipment lines carry no expiration date). pResult = {shipmentId, lots: [{lotId, productId, quantity, expirationDate}]}.
+/// shipment lines carry no expiration date) and goes to the storage zone of its component. pResult = {shipmentId, lots: [{lotId, productId, quantity, expirationDate}]}.
 ClassMethod ConfirmArrival(pShipmentId As %String, pDecisionId As %String, Output pResult As %DynamicObject) As %Status
 {
 	set pResult = {"shipmentId": (pShipmentId), "lots": []}
@@ -107,7 +107,7 @@ ClassMethod ConfirmArrival(pShipmentId As %String, pDecisionId As %String, Outpu
 		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, productId, quantityShipped, unitOfMeasure FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ? ORDER BY lineNumber", pShipmentId)
 		while rs.%Next() {
 			set lines($increment(lines)) = $listbuild(rs.uid, rs.productId, rs.quantityShipped, rs.unitOfMeasure)
-			set:'$data(exp(rs.productId)) exp(rs.productId) = ..LatestExpiration(rs.productId)
+			set:'$data(exp(rs.productId)) exp(rs.productId) = ..LatestExpiration(rs.productId), zone(rs.productId) = ##class(MondayBrief.Humidity).ZoneOf(rs.productId)
 		}
 		tstart
 		for i=1:1:$get(lines) {
@@ -116,7 +116,7 @@ ClassMethod ConfirmArrival(pShipmentId As %String, pDecisionId As %String, Outpu
 			set lot = ##class(SC.Data.ProductInventory).%New()
 			set lot.uid = "IN-"_$list(line, 1), lot.productId = product, lot.siteLocationId = ship.destinationLocationId
 			set lot.quantity = $list(line, 3), lot.quantityReserved = 0, lot.quantityUom = $select($list(line, 4)'="":$list(line, 4), 1:"Each")
-			set lot.expirationDate = exp(product), lot.storageDate = now, lot.lotNumber = pShipmentId
+			set lot.expirationDate = exp(product), lot.storageDate = now, lot.lotNumber = pShipmentId, lot.locationNumber = zone(product)
 			$$$ThrowOnError(lot.%Save())
 			do pResult.lots.%Push({"lotId": (lot.uid), "productId": (product), "quantity": (+lot.quantity), "expirationDate": (lot.expirationDate)})
 		}

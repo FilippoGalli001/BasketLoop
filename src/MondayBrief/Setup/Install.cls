@@ -22,6 +22,17 @@ Parameter DOCKANALYSIS = "MondayBrief Dock Check-in Analysis";
 /// Operation that sends reminders to the supplier portal over REST.
 Parameter PORTAL = "MondayBrief Supplier Portal";
 
+/// Weather: service (mode replay, historical or live; every hour) and operation (Open-Meteo or the recorded week).
+Parameter WEATHERSERVICE = "MondayBrief Weather";
+
+Parameter WEATHEROPERATION = "MondayBrief Open-Meteo";
+
+/// Recorded week of Open-Meteo data for the replay mode, in data/weather.
+Parameter REPLAYFILE = "harrisburg-2026-11-20.json";
+
+/// Issue analysis process for a humid storage zone (KPI HumidityRiskNext72h), with Workflow.
+Parameter HUMIDITYANALYSIS = "MondayBrief Humidity Analysis";
+
 /// Production service of the risk engine: refresh at start, then starts the shortage analyses (every 5 s).
 Parameter RISKSERVICE = "MondayBrief Risk Engine";
 
@@ -73,6 +84,10 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(##class(MondayBrief.Clock).Set(##class(MondayBrief.Clock).#DEFAULT))
 		$$$ThrowOnError(..LoadDataset(pDataDir))
 		$$$ThrowOnError(..StandardCost())
+		// Declared zones and the recorded week of weather (replay mode), so the image already has the humidity readings.
+		set dir = ##class(%File).NormalizeDirectory(pDataDir_"..")
+		$$$ThrowOnError(##class(MondayBrief.Humidity).LoadZones(##class(%File).NormalizeDirectory(dir_"mondaybrief")))
+		$$$ThrowOnError(..WeatherReplay(##class(%File).NormalizeDirectory(dir_"weather")_..#REPLAYFILE))
 		$$$ThrowOnError(..BuildCubes())
 		$$$ThrowOnError(..BuildOwnCubes())
 		$$$ThrowOnError(..Production())
@@ -180,6 +195,23 @@ ClassMethod SSL() As %Status
 }
 
 /// Web application in the SC namespace with Analytics enabled, so IRIS BI (User Portal, Analyzer, dashboards) works.
+/// Import the recorded week of weather (replay mode) for the outdoor air and every storage zone.
+ClassMethod WeatherReplay(pFile As %String) As %Status
+{
+	set sc = ##class(MondayBrief.Humidity).ReadReplay(pFile, .hours, .source)
+	quit:'sc sc
+	set sc = ##class(MondayBrief.Humidity).Import(hours, source, .count)
+	write "Weather: ", count, " hours from ", source, !
+	set:sc ^MondayBrief("replayFile") = pFile
+	quit sc
+}
+
+/// Where the install found the recorded week (the operation reads it again in replay mode), set by WeatherReplay.
+ClassMethod ReplayPath() As %String
+{
+	quit $get(^MondayBrief("replayFile"))
+}
+
 /// The REST web application, dispatched by the class generated from MondayBrief.API.spec. Password login.
 ClassMethod ApiApp() As %Status
 {
@@ -266,7 +298,12 @@ ClassMethod Production() As %Status
 	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#MOCKPORTAL, "MondayBrief.Supplier.MockPortal", 1, 1, .mock)
 	set engine("Adapter:CallInterval") = 5
 	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#RISKSERVICE, "MondayBrief.Risk.Service", 1, 1, .engine)
-	write:sc "Production: 8 Monday Brief hosts", !
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#HUMIDITYANALYSIS, "MondayBrief.BP.HumidityAnalysis")
+	set weather("Host:ReplayFile") = ..ReplayPath()
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#WEATHEROPERATION, "MondayBrief.Weather.OpenMeteoOperation", 1, 1, .weather)
+	set service("Host:Mode") = "replay", service("Adapter:CallInterval") = 3600
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#WEATHERSERVICE, "MondayBrief.Weather.Service", 1, 1, .service)
+	write:sc "Production: 11 Monday Brief hosts", !
 	// SCO's issue analysis queue polls every 30 s and hands over a few issues per poll: at 2 s, the issues of a fresh
 	// container reach Sam in about 30 s instead of minutes (measured 28/11).
 	set queue("Adapter:CallInterval") = 2

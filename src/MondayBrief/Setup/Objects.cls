@@ -19,7 +19,8 @@ XData Definitions [ MimeType = application/json ]
       {"name": "temperature", "dataType": "Numeric", "required": 0, "description": "Air temperature in Celsius"},
       {"name": "dewPoint", "dataType": "Numeric", "required": 0, "description": "Dew point in Celsius"},
       {"name": "source", "dataType": "String", "required": 0, "description": "Where the reading comes from"},
-      {"name": "isForecast", "dataType": "Boolean", "required": 0, "description": "1 when the value is a forecast"}
+      {"name": "isForecast", "dataType": "Boolean", "required": 0, "description": "1 when the value is a forecast"},
+      {"name": "zoneId", "dataType": "String", "required": 0, "description": "Storage zone, or OUTDOOR for the weather source"}
     ]
   },
   {
@@ -43,16 +44,25 @@ XData Definitions [ MimeType = application/json ]
     "objectName": "RiskItem",
     "description": "A risk the Monday Brief engine found in the data; open risks become SCO issues through KPIs",
     "attributes": [
-      {"name": "riskType", "dataType": "String", "required": 1, "description": "LotAtRisk, ComponentShortage or DockCheckIn"},
-      {"name": "subjectId", "dataType": "String", "required": 1, "description": "Object at risk (lot uid, component id or shipment uid)"},
+      {"name": "riskType", "dataType": "String", "required": 1, "description": "LotAtRisk, ComponentShortage, DockCheckIn or HumidityRisk"},
+      {"name": "subjectId", "dataType": "String", "required": 1, "description": "Object at risk (lot uid, component id, shipment uid or zone id)"},
       {"name": "productId", "dataType": "String", "required": 0, "description": "Component concerned"},
       {"name": "siteLocationId", "dataType": "String", "required": 0, "description": "Warehouse"},
       {"name": "deadline", "dataType": "DateTime", "required": 0, "description": "When the risk turns into a loss (business clock)"},
       {"name": "quantity", "dataType": "Numeric", "required": 0, "description": "Units at risk"},
       {"name": "riskValue", "dataType": "Numeric", "required": 0, "description": "Purchase value at risk (USD)"},
-      {"name": "status", "dataType": "String", "required": 1, "description": "Open (a decision is needed), AwaitingSupply, Reminded or Resolved"},
+      {"name": "status", "dataType": "String", "required": 1, "description": "Open (a decision is needed), AwaitingSupply, Reminded, Accepted or Resolved"},
       {"name": "computedAt", "dataType": "DateTime", "required": 0, "description": "Business time of the last computation"},
       {"name": "remindedAt", "dataType": "DateTime", "required": 0, "description": "Business time of the last reminder sent to the supplier"}
+    ]
+  },
+  {
+    "objectName": "StorageZone",
+    "description": "A storage zone of the warehouse and how much outdoor air reaches it (Monday Brief dataset, declared)",
+    "attributes": [
+      {"name": "name", "dataType": "String", "required": 1, "description": "Zone name"},
+      {"name": "siteLocationId", "dataType": "String", "required": 1, "description": "Warehouse"},
+      {"name": "outdoorAirShare", "dataType": "Numeric", "required": 1, "description": "Share of outdoor air in the zone air, 0 to 1"}
     ]
   }
 ]
