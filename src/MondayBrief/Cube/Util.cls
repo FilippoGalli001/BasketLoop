@@ -62,6 +62,51 @@ ClassMethod ProductCategory(pProductId As %String) As %String
 }
 
 /// Time window of a humidity reading relative to the business clock: Past, Next72h or Later.
+/// Sales order against the business date: Late (Open or PartialShip, requested ship date before today), DueToday,
+/// Upcoming, or Done (shipped or closed).
+ClassMethod OrderLateness(pStatus As %String, pRequestedShipDate As %String) As %String
+{
+	quit:'$listfind($listbuild("Open", "PartialShip"), pStatus) "Done"
+	set days = ..DaysLate(pRequestedShipDate)
+	quit $select(days>0:"Late", days=0:"DueToday", 1:"Upcoming")
+}
+
+/// Days between the requested ship date and the business date (positive when late), "" without a date.
+ClassMethod DaysLate(pRequestedShipDate As %String) As %Integer
+{
+	set d = $zdateh($piece(pRequestedShipDate, " ", 1), 3, , , , , , , "")
+	quit:d="" ""
+	quit ##class(MondayBrief.Clock).Today() - d
+}
+
+/// Bucket of days late for a late order: "1-3 days", "4-7 days", "8+ days"; "Not late" otherwise.
+ClassMethod LateBucket(pStatus As %String, pRequestedShipDate As %String) As %String
+{
+	quit:..OrderLateness(pStatus, pRequestedShipDate)'="Late" "Not late"
+	set days = ..DaysLate(pRequestedShipDate)
+	quit $select(days<=3:"1-3 days", days<=7:"4-7 days", 1:"8+ days")
+}
+
+/// Unit price of a sales order line: line value / line quantity (0 for a line without quantity).
+ClassMethod UnitPrice(pLineId As %String) As %Numeric
+{
+	quit:pLineId="" 0
+	&sql(SELECT value, quantity INTO :value, :qty FROM SC_Data.SalesOrderLine WHERE uid = :pLineId)
+	quit $select((SQLCODE=0)&&(+qty>0):value / qty, 1:0)
+}
+
+/// Revenue of a shipment line: quantity shipped x unit price of its order line.
+ClassMethod Revenue(pLineId As %String, pQuantityShipped As %Numeric) As %Numeric
+{
+	quit +pQuantityShipped * ..UnitPrice(pLineId)
+}
+
+/// Six-hour block of a reading time for the dashboard chart: "2026-12-15 08:00:00" -> "12-15 06:00".
+ClassMethod Block6h(pReadingTime As %String) As %String
+{
+	quit $extract(pReadingTime, 6, 11)_$translate($justify(($extract(pReadingTime, 12, 13) \ 6) * 6, 2), " ", "0")_":00"
+}
+
 ClassMethod HumidityWindow(pReadingTime As %String) As %String
 {
 	set diff = ..SecondsFromNow(pReadingTime)

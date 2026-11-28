@@ -27,6 +27,16 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
       <level name="zoneKind" displayName="Kind" sourceExpression="$select(%source.zoneId=&quot;OUTDOOR&quot;:&quot;Outdoor&quot;, 1:&quot;Indoor&quot;)" />
     </hierarchy>
   </dimension>
+  <dimension name="hour" displayName="Hour" type="data" hasAll="false">
+    <hierarchy name="H1">
+      <level name="hour" displayName="Hour (MM-DD HH:MM)" sourceExpression="$extract(%source.readingTime,6,16)" />
+    </hierarchy>
+  </dimension>
+  <dimension name="block" displayName="Six hours" type="data" hasAll="false">
+    <hierarchy name="H1">
+      <level name="block" displayName="Six hours (MM-DD HH:MM)" sourceExpression="##class(MondayBrief.Cube.Util).Block6h(%source.readingTime)" />
+    </hierarchy>
+  </dimension>
   <dimension name="site" displayName="Site" type="data" hasAll="false">
     <hierarchy name="H1">
       <level name="site" sourceProperty="siteLocationId" />

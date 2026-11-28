@@ -51,7 +51,7 @@ Parameter WEBAPP = "/csp/mondaybrief";
 Parameter APIAPP = "/api/mondaybrief/v1";
 
 /// Our cubes. SCO's tasks only build and synchronize SCO's own cubes, so these are built by our code.
-Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
+Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube,MBOrderCube,MBRevenueCube";
 
 /// SCO tasks paused during the install: the master task (every minute) synchronizes cubes and creates KPI issues,
 /// which would race with the cube build (#20005 lock error) and leave build-time issues in the image.
@@ -94,6 +94,7 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(..Workflow())
 		$$$ThrowOnError(##class(MondayBrief.Setup.Scenarios).CreateAll())
 		$$$ThrowOnError(##class(MondayBrief.Setup.Kpis).CreateAll())
+		$$$ThrowOnError(##class(MondayBrief.Setup.Dashboards).CreateAll())
 		// Risks of the business clock, computed into the image; SCO turns them into issues once the container runs.
 		$$$ThrowOnError(##class(MondayBrief.Risk.Engine).Refresh(0))
 		write "Risks: ", ..Count("SC_Data.RiskItem WHERE status = 'Open'"), " open", !

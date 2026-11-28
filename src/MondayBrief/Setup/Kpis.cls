@@ -70,6 +70,60 @@ XData Definitions [ MimeType = application/json ]
     }
   },
   {
+    "name": "ExpiringInventoryShare",
+    "label": "% expiring inventory",
+    "description": "Share of inventory value with 21 days of shelf life or less, not yet expired (business clock)",
+    "type": "DeepSee",
+    "baseObject": "ProductInventory",
+    "status": "Active",
+    "watchingThreshold": 20,
+    "warningThreshold": 40,
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBInventoryCube",
+      "kpiMeasure": "stockValue",
+      "valueType": "percentage",
+      "kpiConditions": ["[shelfStatus].[H1].[status].&[Under21Days]"],
+      "kpiDimensions": [{"name": "category", "label": "Category", "cubeDimension": "[product].[H1].[category]"}]
+    }
+  },
+  {
+    "name": "LateSalesOrders",
+    "label": "Late sales orders",
+    "description": "Open or partly shipped store orders whose requested ship date is before the business date",
+    "type": "DeepSee",
+    "baseObject": "SalesOrder",
+    "status": "Active",
+    "watchingThreshold": 25,
+    "warningThreshold": 100,
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBOrderCube",
+      "kpiMeasure": "%COUNT",
+      "valueType": "raw",
+      "kpiConditions": ["[lateness].[H1].[lateness].&[Late]"],
+      "kpiDimensions": [{"name": "daysLate", "label": "Days late", "cubeDimension": "[daysLate].[H1].[bucket]"}]
+    }
+  },
+  {
+    "name": "ShippedRevenue",
+    "label": "Shipped revenue by basket",
+    "description": "Revenue of the baskets shipped to stores: quantity shipped x unit price of the order line (USD)",
+    "type": "DeepSee",
+    "baseObject": "SalesShipmentLine",
+    "status": "Active",
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "MBRevenueCube",
+      "kpiMeasure": "revenue",
+      "valueType": "raw",
+      "kpiDimensions": [{"name": "basket", "label": "Basket", "cubeDimension": "[product].[H1].[product]"}]
+    }
+  },
+  {
     "name": "LotsAtRiskToday",
     "label": "Lots leaving the 21-day window before the next pick",
     "description": "Shippable lots with free units that drop below 21 days of shelf life before tomorrow's pick (business clock)",
