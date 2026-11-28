@@ -39,6 +39,7 @@ ClassMethod Refresh(pIssues As %Boolean = 1) As %Status
 		if pIssues {
 			$$$ThrowOnError(..UpdateIssues())
 			$$$ThrowOnError(..StartShortageAnalyses())
+			$$$ThrowOnError(..CloseOrphanTasks())
 		}
 	} catch ex {
 		set sc = ex.AsStatus()
@@ -203,6 +204,29 @@ ClassMethod StartShortageAnalyses() As %Status
 		set result = ##class(scbiAPI.impl).RunIssueAnalysis(rs.uid, body)
 		set json = $select($isobject(result):result.%ToJSON(), 1:$get(result))
 		if (json [ """Error""") || (json [ """error""") { set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "Shortage analysis of "_rs.uid_": "_json)) }
+	}
+	quit sc
+}
+
+/// Workflow tasks left in Sam's inbox by issues that SCO closed as noLongerValid while their BPL waited for Sam
+/// (SCO does not close them). Completing the task as cancelled resumes the BPL, which finds the risk no longer open
+/// and ends without acting. The analysis keeps the task id in workflowId.
+ClassMethod CloseOrphanTasks(Output pClosed As %Integer) As %Status
+{
+	set sc = $$$OK, pClosed = 0
+	try {
+		set sql = "SELECT a.workflowId FROM SC_Core_Data_Internal.IssueAnalysis a JOIN SC_Data.Issue i ON i.ID = a.issueId "_
+			"WHERE i.status = 'closed' AND i.resolutionType = 'noLongerValid' AND a.status = 'workflow' AND a.workflowId IS NOT NULL"
+		set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+		while rs.%Next() {
+			set task = ##class(EnsLib.Workflow.TaskResponse).%OpenId(rs.workflowId)
+			continue:'$isobject(task)
+			continue:task.%TaskStatus.IsComplete
+			$$$ThrowOnError(##class(EnsLib.Workflow.Engine).CompleteTask(task, ""))
+			set pClosed = pClosed + 1
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
 	}
 	quit sc
 }

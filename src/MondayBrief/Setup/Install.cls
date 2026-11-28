@@ -36,6 +36,9 @@ Parameter SSLCONFIG = "MondayBrief.SSL";
 /// Web application for the Brief page and IRIS BI (/csp/sc has Analytics disabled in SCO CE).
 Parameter WEBAPP = "/csp/mondaybrief";
 
+/// REST API (next-expiring lot, reservations, pick list), spec-first: MondayBrief.API.spec.
+Parameter APIAPP = "/api/mondaybrief/v1";
+
 /// Our cubes. SCO's tasks only build and synchronize SCO's own cubes, so these are built by our code.
 Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
 
@@ -66,6 +69,7 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(..Security())
 		$$$ThrowOnError(..SSL())
 		$$$ThrowOnError(..WebApp())
+		$$$ThrowOnError(..ApiApp())
 		$$$ThrowOnError(##class(MondayBrief.Clock).Set(##class(MondayBrief.Clock).#DEFAULT))
 		$$$ThrowOnError(..LoadDataset(pDataDir))
 		$$$ThrowOnError(..StandardCost())
@@ -176,6 +180,22 @@ ClassMethod SSL() As %Status
 }
 
 /// Web application in the SC namespace with Analytics enabled, so IRIS BI (User Portal, Analyzer, dashboards) works.
+/// The REST web application, dispatched by the class generated from MondayBrief.API.spec. Password login.
+ClassMethod ApiApp() As %Status
+{
+	new $namespace
+	set $namespace = "%SYS"
+	set props("NameSpace") = "SC", props("DispatchClass") = "MondayBrief.API.disp", props("AutheEnabled") = 32
+	set props("IsNameSpaceDefault") = 0, props("Enabled") = 1, props("Description") = "Monday Brief REST API (next-expiring lot, reservations, pick list)"
+	if ##class(Security.Applications).Exists(..#APIAPP) {
+		set sc = ##class(Security.Applications).Modify(..#APIAPP, .props)
+	} else {
+		set sc = ##class(Security.Applications).Create(..#APIAPP, .props)
+	}
+	write "Web app: ", ..#APIAPP, " (REST)", !
+	quit sc
+}
+
 ClassMethod WebApp() As %Status
 {
 	set dir = ##class(%File).NormalizeDirectory($system.Util.InstallDirectory()_"csp/mondaybrief")

@@ -3,7 +3,7 @@
 # (docker compose up --force-recreate). Run from the repository root after "docker compose build".
 #   flow (b): Sam decides the candy cane shortage with option C (oldest orders first + reminder): 39 lines reserved,
 #             one reminder to the mock supplier portal, the shortage issue closed by Sam's decision (bpl), the dock
-#             issue closed by itself (noLongerValid), no new issue after a minute;
+#             issue closed by itself (noLongerValid) and its Workflow task closed, no new issue after a minute;
 #   flow (a): Sam confirms the nearest truck at the dock first: 3 lots, 510 candy canes, the dock issue closed by Sam's
 #             decision, the shortage issue closed by itself.
 # Expected numbers: scripts/reference_dock.py. Also checks that the risk engine service stayed idle during the build.
@@ -40,6 +40,7 @@ ok "candy canes reserved" "$(sql "SELECT SUM(quantityReserved) FROM SC_Data.Prod
 ok "reminders to the supplier portal" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName = 'MondayBrief.Msg.SupplierReminder'")" 1
 ok "shortage issue" "$(issue ShortageToday)" "closed bpl"
 ok "dock issue" "$(issue DockCheckInToday)" "closed noLongerValid"
+ok "tasks in Sam's inbox (the lot only)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 1
 sleep 65
 ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 3
 
