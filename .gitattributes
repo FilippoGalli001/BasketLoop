@@ -1,0 +1,5 @@
+# Scripts and classes run inside Linux containers: keep LF on every platform.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary

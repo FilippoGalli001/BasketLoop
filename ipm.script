@@ -1,0 +1,12 @@
+zn "%SYS"
+// IPM is not part of the SCO image. It has to be installed in %SYS and mapped to every namespace:
+// run from the SC namespace, the installer fails on IRIS 2026.1 (#5770 "'Name' key value of 'zpm' was not found").
+if '##class(Security.SSLConfigs).Exists("MondayBrief.SSL") { set p("Description")="Monday Brief outbound HTTPS" set sc=##class(Security.SSLConfigs).Create("MondayBrief.SSL",.p) if 'sc { write !,"IPM: SSL CONFIG FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) } }
+set r=##class(%Net.HttpRequest).%New(), r.Server="pm.community.intersystems.com", r.Https=1, r.SSLConfiguration="MondayBrief.SSL", r.Timeout=120
+set sc=r.Get("/packages/zpm/0.10.10/installer")
+if 'sc||(r.HttpResponse.StatusCode'=200) { write !,"IPM: DOWNLOAD FAILED: ",$system.Status.GetErrorText(sc)," http ",$select($isobject(r.HttpResponse):r.HttpResponse.StatusCode,1:"-"),! do $system.Process.Terminate(,1) }
+set sc=$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
+if 'sc { write !,"IPM: INSTALL FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+zpm "enable -map -globally"
+write !,"IPM INSTALL OK",!
+halt

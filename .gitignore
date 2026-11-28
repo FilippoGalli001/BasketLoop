@@ -1,0 +1,25 @@
+# Local working files: never public
+CLAUDE.md
+DEVLOG.md
+lezioni-contest-49.md
+.claude/
+
+# Drafts, briefs, probes, analysis notes. Add explicit exceptions (e.g. !docs/ARCHITECTURE.md) only when publishing.
+docs/*
+
+# Secrets and local config
+.env
+*.env
+!.env.example
+
+# Runtime data
+external/
+webgateway/durable/*
+!webgateway/durable/.gitkeep
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+__pycache__/

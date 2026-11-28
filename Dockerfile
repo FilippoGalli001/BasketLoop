@@ -1,0 +1,21 @@
+ARG SCO_IMAGE=containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+FROM ${SCO_IMAGE}
+
+WORKDIR /opt/irisbuild
+
+# IPM (InterSystems Package Manager) in %SYS, mapped to every namespace. Its own layer, so code changes
+# below do not download it again. Needs internet access during the build.
+COPY --chown=irisowner:irisowner ipm.script ipm.script
+RUN iris start IRIS \
+ && iris session IRIS < ipm.script \
+ && iris stop IRIS quietly
+
+COPY --chown=irisowner:irisowner src src
+COPY --chown=irisowner:irisowner data data
+COPY --chown=irisowner:irisowner iris.script iris.script
+
+# Install Monday Brief into the SC namespace at build time (see iris.script for the order of the steps).
+# iris.script terminates with a non-zero exit code on any error, so a broken install fails the build.
+RUN iris start IRIS \
+ && iris session IRIS < iris.script \
+ && iris stop IRIS quietly

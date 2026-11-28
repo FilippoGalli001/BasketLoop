@@ -1,0 +1,249 @@
+/// One-shot installer, run at Docker build time (iris.script) and by the IPM module.
+/// Every step is idempotent, so running it twice is safe. Custom objects come first and separately
+/// (MondayBrief.Setup.Objects), because the cube classes compiled after them are built on their tables.
+Class MondayBrief.Setup.Install
+{
+
+/// Name of the production host that analyzes late inbound shipments (also referenced by the KPI analysisService).
+Parameter INBOUNDANALYSIS = "MondayBrief Inbound Delay Analysis";
+
+/// Workflow role and production host that receive Sam's decision tasks.
+Parameter WORKFLOWROLE = "MondayBrief Sam";
+
+/// Issue analysis process paired with the scarce-component scenario template (no Workflow allowed in it).
+Parameter SHORTAGEANALYSIS = "MondayBriefComponentShortage";
+
+/// Call action host run when Sam resolves a scenario analysis (name without spaces, see DEVLOG gotchas).
+Parameter SAMCALLACTION = "MondayBriefSAMCallAction";
+
+/// Outbound HTTPS configuration (Open-Meteo, IPM registry).
+Parameter SSLCONFIG = "MondayBrief.SSL";
+
+/// Web application for the Brief page and IRIS BI (/csp/sc has Analytics disabled in SCO CE).
+Parameter WEBAPP = "/csp/mondaybrief";
+
+/// Our cubes. SCO's tasks only build and synchronize SCO's own cubes, so these are built by our code.
+Parameter CUBES = "MBInventoryCube,MBHumidityCube";
+
+/// SCO tasks paused during the install: the master task (every minute) synchronizes cubes and creates KPI issues,
+/// which would race with the cube build (#20005 lock error) and leave build-time issues in the image.
+Parameter SCOTASKS = "SC_MasterTask,SC_SCDailyTask";
+
+/// Suspend (pSuspend=1) or resume (0) SCO's scheduled tasks in the SC namespace.
+ClassMethod PauseTasks(pSuspend As %Boolean = 1) As %Status
+{
+	new $namespace
+	set $namespace = "%SYS"
+	set sc = $$$OK
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Name FROM %SYS.Task WHERE NameSpace = 'SC'")
+	while rs.%Next() {
+		continue:(","_..#SCOTASKS_",")'[(","_rs.Name_",")
+		if pSuspend { set sc = $$$ADDSC(sc, ##class(%SYS.Task).Suspend(rs.ID)) } else { set sc = $$$ADDSC(sc, ##class(%SYS.Task).Resume(rs.ID)) }
+		write "Task ", rs.Name, ": ", $select(pSuspend:"suspended", 1:"resumed"), !
+	}
+	quit sc
+}
+
+ClassMethod Run(pDataDir As %String) As %Status
+{
+	set sc = $$$OK
+	try {
+		write !,"== Monday Brief install",!
+		$$$ThrowOnError(..Security())
+		$$$ThrowOnError(..SSL())
+		$$$ThrowOnError(..WebApp())
+		$$$ThrowOnError(##class(MondayBrief.Clock).Set(##class(MondayBrief.Clock).#DEFAULT))
+		$$$ThrowOnError(..LoadDataset(pDataDir))
+		$$$ThrowOnError(..StandardCost())
+		$$$ThrowOnError(..BuildCubes())
+		$$$ThrowOnError(..BuildOwnCubes())
+		$$$ThrowOnError(..Production())
+		$$$ThrowOnError(..Workflow())
+		$$$ThrowOnError(##class(MondayBrief.Setup.Scenarios).CreateAll())
+		$$$ThrowOnError(##class(MondayBrief.Setup.Kpis).CreateAll())
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// SCO CE ships SuperUser, _SYSTEM and Admin with "change password at next login". Until that happens, REST calls
+/// with the default password return 401 (SCO Workbench included). This is a local demo image, so the flag is cleared.
+ClassMethod Security() As %Status
+{
+	new $namespace
+	set $namespace = "%SYS"
+	set sc = $$$OK
+	for user = "SuperUser", "_SYSTEM", "Admin" {
+		kill props
+		set props("ChangePassword") = 0
+		set sc = $$$ADDSC(sc, ##class(Security.Users).Modify(user, .props))
+	}
+	write "Security: default users no longer forced to change password", !
+	quit sc
+}
+
+/// Load the CrunchCo CSVs with SCO's own loader. Skipped if products are already there.
+ClassMethod LoadDataset(pDataDir As %String) As %Status
+{
+	set sc = $$$OK
+	try {
+		set dir = ##class(%File).NormalizeDirectory(pDataDir)
+		if ..Count("SC_Data.Product") > 0 { write "Dataset: already loaded", ! quit }
+		$$$ThrowOnError(##class(SC.Core.Util.DataLoader).LoadData(dir))
+		// LoadData does not load the BOM. DataLoader.LoadBOM expects "bom.csv" with other headers
+		// (e.g. "parentitemid"), while the contest dataset ships "BOM.csv" with "Parent Item Id", "Is Alternate" YES/NO.
+		// So the BOM is loaded here, mapping the contest headers onto SC.Data.BOM.
+		$$$ThrowOnError(..LoadBOM(dir_"BOM.csv"))
+		// LoadData reports success even when a file is missing: check what actually arrived.
+		for table = "SC_Data.Product", "SC_Data.BOM", "SC_Data.ProductInventory", "SC_Data.PurchaseOrder", "SC_Data.SupplyShipment", "SC_Data.SalesOrder" {
+			set n = ..Count(table)
+			write "Dataset: ", table, " = ", n, !
+			if n = 0 { $$$ThrowStatus($$$ERROR($$$GeneralError, "Dataset load left "_table_" empty")) }
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Load the contest BOM.csv (headers: bomid, ProductId, ItemId, Parent Item Id, Quantity, Unit of Measure,
+/// Is Alternate, SubstituteFor) into SC.Data.BOM. Columns are found by header name, so their order does not matter.
+/// Empty optional keys become NULL (they are foreign keys in SC_Data.BOM).
+ClassMethod LoadBOM(pFile As %String) As %Status
+{
+	set sc = $$$OK
+	try {
+		set file = ##class(%Stream.FileCharacter).%New()
+		$$$ThrowOnError(file.LinkToFile(pFile))
+		set header = $zstrip(file.ReadLine(), "<>W", $char(13))
+		for i=1:1:$length(header, ",") { set col($zconvert($translate($piece(header, ",", i), " "), "L")) = i }
+		for required = "bomid", "productid", "itemid", "quantity" {
+			if '$data(col(required)) { $$$ThrowStatus($$$ERROR($$$GeneralError, "BOM.csv has no column "_required)) }
+		}
+		set n = 0
+		while 'file.AtEnd {
+			set line = $zstrip(file.ReadLine(), "<>W", $char(13))
+			continue:line=""
+			set uid = $piece(line, ",", col("bomid"))
+			continue:##class(SC.Data.BOM).uidIndexExists(uid)
+			set bom = ##class(SC.Data.BOM).%New()
+			set bom.uid = uid
+			set bom.productId = $piece(line, ",", col("productid"))
+			set bom.itemId = $piece(line, ",", col("itemid"))
+			set bom.quantity = +$piece(line, ",", col("quantity"))
+			if $data(col("parentitemid")) { set bom.parentItemId = $piece(line, ",", col("parentitemid")) }
+			if $data(col("unitofmeasure")) { set bom.unitOfMeasure = $piece(line, ",", col("unitofmeasure")) }
+			if $data(col("isalternate")) { set bom.isAlternate = ($zconvert($piece(line, ",", col("isalternate")), "U") = "YES") }
+			if $data(col("substitutefor")) { set bom.substituteFor = $piece(line, ",", col("substitutefor")) }
+			$$$ThrowOnError(bom.%Save())
+			set n = n + 1
+		}
+		write "Dataset: BOM rows loaded = ", n, !
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Outbound HTTPS client configuration with IRIS defaults. Created by ipm.script already in the Docker image.
+ClassMethod SSL() As %Status
+{
+	new $namespace
+	set $namespace = "%SYS"
+	if ##class(Security.SSLConfigs).Exists(..#SSLCONFIG) { write "SSL: ", ..#SSLCONFIG, " exists", ! quit $$$OK }
+	set props("Description") = "Monday Brief outbound HTTPS"
+	set sc = ##class(Security.SSLConfigs).Create(..#SSLCONFIG, .props)
+	write "SSL: ", ..#SSLCONFIG, " created", !
+	quit sc
+}
+
+/// Web application in the SC namespace with Analytics enabled, so IRIS BI (User Portal, Analyzer, dashboards) works.
+ClassMethod WebApp() As %Status
+{
+	set dir = ##class(%File).NormalizeDirectory($system.Util.InstallDirectory()_"csp/mondaybrief")
+	if '##class(%File).DirectoryExists(dir) && '##class(%File).CreateDirectoryChain(dir) {
+		quit $$$ERROR($$$GeneralError, "Cannot create "_dir)
+	}
+	new $namespace
+	set $namespace = "%SYS"
+	set props("NameSpace") = "SC", props("Path") = dir, props("DeepSeeEnabled") = 1, props("CSPZENEnabled") = 1
+	set props("AutheEnabled") = 32, props("IsNameSpaceDefault") = 0, props("Description") = "Monday Brief page and IRIS BI"
+	if ##class(Security.Applications).Exists(..#WEBAPP) {
+		set sc = ##class(Security.Applications).Modify(..#WEBAPP, .props)
+	} else {
+		set sc = ##class(Security.Applications).Create(..#WEBAPP, .props)
+	}
+	write "Web app: ", ..#WEBAPP, " (Analytics enabled)", !
+	quit sc
+}
+
+/// Unit cost of each component = value / quantity of its purchase order lines (constant per component in the dataset).
+/// SCO's loader leaves Product.standardCost empty; stock value and basket margin need it.
+ClassMethod StandardCost() As %Status
+{
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Product p SET standardCost = (SELECT TOP 1 l.value / l.quantity FROM SC_Data.PurchaseOrderLine l WHERE l.productId = p.uid AND l.quantity > 0) WHERE p.type = 'Part'")
+	if rs.%SQLCODE < 0 { quit $$$ERROR($$$SQLCode, rs.%SQLCODE, rs.%Message) }
+	set missing = ..Count("SC_Data.Product WHERE type = 'Part' AND standardCost IS NULL")
+	write "Standard cost: ", rs.%ROWCOUNT, " components, ", missing, " without cost", !
+	quit:missing $$$ERROR($$$GeneralError, missing_" components have no purchase order line to take the cost from")
+	quit $$$OK
+}
+
+/// Build SCO's cubes. Retries on a cube lock (a task run that started before PauseTasks may still hold it).
+ClassMethod BuildCubes() As %Status
+{
+	for attempt=1:1:6 {
+		set sc = ##class(SC.Core.Tasks.BuildCubes).%New().OnTask()
+		quit:sc
+		quit:$system.Status.GetErrorCodes(sc)'[20005
+		write "Cubes: locked, retry ", attempt, !
+		hang 5
+	}
+	quit sc
+}
+
+/// Build our cubes (full build: cubes on custom objects do not support %SynchronizeCube).
+ClassMethod BuildOwnCubes() As %Status
+{
+	set sc = $$$OK
+	for i=1:1:$length(..#CUBES, ",") {
+		set cube = $piece(..#CUBES, ",", i)
+		set sc = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
+		quit:'sc
+		write "Cube ", cube, ": ", ##class(%DeepSee.Utils).%GetCubeFactCount(cube), " facts", !
+	}
+	quit sc
+}
+
+ClassMethod Production() As %Status
+{
+	set sc = ##class(MondayBrief.Setup.Production).AddItem(..#INBOUNDANALYSIS, "MondayBrief.BP.InboundDelayAnalysis")
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#WORKFLOWROLE, "EnsLib.Workflow.Operation")
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#SHORTAGEANALYSIS, "MondayBrief.BP.ComponentShortageAnalysis")
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem(..#SAMCALLACTION, "MondayBrief.SAM.CallAction")
+	write:sc "Production: 4 Monday Brief hosts", !
+	quit sc
+}
+
+/// Workflow role for Sam. In the demo image SuperUser plays Sam.
+ClassMethod Workflow() As %Status
+{
+	if '##class(EnsLib.Workflow.RoleDefinition).%ExistsId(..#WORKFLOWROLE) {
+		$$$QuitOnError(##class(EnsLib.Workflow.RoleDefinition).CreateRole(..#WORKFLOWROLE))
+	}
+	if '##class(EnsLib.Workflow.UserDefinition).%ExistsId("SuperUser") {
+		$$$QuitOnError(##class(EnsLib.Workflow.UserDefinition).CreateUser("SuperUser", "Sam (SuperUser)"))
+	}
+	quit ##class(EnsLib.Workflow.RoleDefinition).AddUserToRole(..#WORKFLOWROLE, "SuperUser")
+}
+
+ClassMethod Count(pTable As %String) As %Integer [ Private ]
+{
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM "_pTable)
+	quit:rs.%SQLCODE<0 0
+	do rs.%Next()
+	quit rs.n
+}
+
+}

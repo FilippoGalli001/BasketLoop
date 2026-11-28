@@ -1,0 +1,18 @@
+zn "SC"
+// 1. Setup classes only: they create the SCO custom objects that other classes (cubes) are built on.
+set sc = $system.OBJ.LoadDir("/opt/irisbuild/src/MondayBrief/Setup/", "ck", .err, 1)
+if 'sc { write !,"MONDAYBRIEF SETUP LOAD FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+set sc = ##class(MondayBrief.Setup.Install).PauseTasks(1)
+if 'sc { write !,"MONDAYBRIEF PAUSE TASKS FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+set sc = ##class(MondayBrief.Setup.Objects).CreateAll()
+if 'sc { write !,"MONDAYBRIEF OBJECTS FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+// 2. Everything else.
+set sc = $system.OBJ.LoadDir("/opt/irisbuild/src/", "ck", .err, 1)
+if 'sc { write !,"MONDAYBRIEF LOAD FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+// 3. Data, cubes, production hosts, scenario templates, KPIs.
+set sc = ##class(MondayBrief.Setup.Install).Run("/opt/irisbuild/data/crunchco/")
+if 'sc { write !,"MONDAYBRIEF INSTALL FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+set sc = ##class(MondayBrief.Setup.Install).PauseTasks(0)
+if 'sc { write !,"MONDAYBRIEF RESUME TASKS FAILED: ",$system.Status.GetErrorText(sc),! do $system.Process.Terminate(,1) }
+write !,"MONDAYBRIEF INSTALL OK",!
+halt
