@@ -47,6 +47,9 @@
   .card.closed { background: var(--done); } .card.auto { background: var(--auto); }
   .card.working { outline: 2px solid var(--accent); outline-offset: -1px; }
   .card.changed { animation: changed 2.4s ease-out; }
+  #lotResult { border-radius: 8px; }
+  #lotResult.flash { animation: changed 1.6s ease-out; }
+  .same { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
   @keyframes changed { 0%, 35% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
   .btn-spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
     border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
@@ -406,18 +409,31 @@ function showCurl() {
 document.getElementById('item').addEventListener('change', showCurl);
 document.getElementById('shipDate').addEventListener('change', showCurl);
 document.getElementById('nextLot').addEventListener('click', () => nextLot());
+// The answer replaces the old one in one step (emptying the box first made the page jump), the button spins while the
+// API answers, and a line says whether the answer changed since the last call for the same item and date.
+let lastLot = {key: '', answer: ''};
 async function nextLot() {
   const item = document.getElementById('item').value, ship = document.getElementById('shipDate').value;
-  const box = document.getElementById('lotResult'); box.replaceChildren();
+  const box = document.getElementById('lotResult'), btn = document.getElementById('nextLot');
+  btn.disabled = true; btn.replaceChildren(h('span', {class: 'btn-spin', 'aria-hidden': 'true'}), 'Loading…');
+  const parts = [];
   try {
     const r = await api('/lots/next?item=' + encodeURIComponent(item) + (ship ? '&shipDate=' + encodeURIComponent(ship) : ''));
-    box.append(r.lot
+    parts.push(r.lot
       ? h('p', {}, h('b', {}, 'Next lot: '), h('code', {}, r.lot.lotId), ' · ' + num(r.lot.free) + ' free of ' + num(r.lot.quantity) + ' · expires ' + when(r.lot.expirationDate) + ' · ' + r.lot.daysOfShelfLife + ' days of shelf life on the ship date · pick by ' + when(r.lot.pickBy))
       : h('p', {class: 'risk'}, 'No lot of ' + r.itemName + ' can ship on that date.'));
-    if (r.skippedLots.length) box.append(h('table', {},
+    if (r.skippedLots.length) parts.push(h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Skipped lot'), h('th', {}, 'Expires'), h('th', {class: 'num'}, 'Quantity'), h('th', {class: 'num'}, 'Free'), h('th', {}, 'Reason'))),
       h('tbody', {}, r.skippedLots.map(s => h('tr', {}, h('td', {}, h('code', {}, s.lotId.slice(0, 8))), h('td', {}, when(s.expirationDate)), h('td', {class: 'num'}, num(s.quantity)), h('td', {class: 'num'}, num(s.free)), h('td', {}, s.reason))))));
-  } catch (e) { box.append(h('p', {class: 'risk'}, e.message)); }
+    const key = item + '|' + ship, answer = JSON.stringify([r.lot, r.skippedLots]);
+    if (lastLot.key === key) parts.push(h('div', {class: 'same'}, answer === lastLot.answer
+      ? 'Same answer as before: nothing reserved, moved or received for ' + item + ' since the last call.'
+      : 'Changed since the last call: a decision reserved, moved or received ' + item + '.'));
+    lastLot = {key, answer};
+  } catch (e) { parts.push(h('p', {class: 'risk'}, e.message)); }
+  box.replaceChildren(...parts);
+  box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+  btn.disabled = false; btn.replaceChildren('Get next lot');
 }
 
 // Why the service used the recorded week instead of the mode asked for, in words for people.
