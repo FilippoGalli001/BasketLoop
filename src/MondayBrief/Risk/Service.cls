@@ -14,6 +14,14 @@ Parameter BUILDMARKER = "/tmp/mondaybrief.building";
 
 Property Started As %Boolean [ InitialExpression = 0 ];
 
+ClassMethod Count(pFrom As %String) As %Integer [ Private ]
+{
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM "_pFrom)
+	quit:rs.%SQLCODE<0 0
+	do rs.%Next()
+	quit +rs.n
+}
+
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
 	// Idle during the Docker build (the Dockerfile creates this file for the install step only): no issue may be
@@ -28,6 +36,21 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 	}
 	set sc = ##class(MondayBrief.Risk.Engine).StartShortageAnalyses()
 	if 'sc { $$$LOGERROR("Shortage analyses: "_$system.Status.GetErrorText(sc)) }
+	// SCO's master task starts the analyses of new issues and updates their status once a minute, so an issue could
+	// wait up to two minutes before Sam sees it (seen on 28/11: 43 to 113 s). Between its runs this service calls the
+	// same two SCO tasks when there is something to do, but not around the minute, when the master task runs them
+	// itself (the same issue could get two analyses).
+	set second = $piece($ztime($piece($horolog, ",", 2)), ":", 3)
+	if (second >= 15) && (second <= 50) {
+		if ..Count("SC_Data.Issue i WHERE i.status = 'open' AND i.processName IS NOT NULL AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)") {
+			set sc = ##class(SC.Core.Tasks.AnalyzeAllNewIssues).%New().OnTask()
+			if 'sc { $$$LOGERROR("Analysis of new issues: "_$system.Status.GetErrorText(sc)) }
+		}
+		if ..Count("SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('created', 'running custom bp')") {
+			set sc = ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
+			if 'sc { $$$LOGERROR("Analysis status: "_$system.Status.GetErrorText(sc)) }
+		}
+	}
 	// Issues closed by SCO's own KPI update leave their Workflow task open too.
 	set sc = ##class(MondayBrief.Risk.Engine).CloseOrphanTasks(.closed)
 	if 'sc { $$$LOGERROR("Orphan Workflow tasks: "_$system.Status.GetErrorText(sc)) }

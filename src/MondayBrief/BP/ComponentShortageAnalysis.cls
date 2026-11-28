@@ -33,7 +33,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 		if sc && $data(trucks(1), first) {
 			set n = $order(trucks(""), -1)
 			set rca = rca_" "_n_" trucks carrying "_(+units)_" "_name_" are past their ETA; none is confirmed at the dock yet, so they are not counted."
-			set impact = impact_" Option C also reminds "_$list(first, 2)_" about the nearest truck, "_$list(first, 1)_" ("_$list(first, 5)_" "_name_", ETA "_$list(first, 3)_")."
+			set impact = impact_" Option C also reminds "_##class(MondayBrief.Cube.Util).SupplierName($list(first, 2))_" about the nearest truck, "_##class(MondayBrief.Cube.Util).ShortId($list(first, 1))_" ("_$list(first, 5)_" "_name_", ETA "_$list(first, 3)_")."
 		}
 	}
 	set context.analysis.rootCauseAnalysis = rca

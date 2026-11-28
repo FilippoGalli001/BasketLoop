@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monday Brief</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2330; --muted: #5d6677; --line: #e2e6ec;
+    --ok: #2e7d32; --watch: #a15c00; --warn: #c62828; --accent: #1f5fbf; --accent-ink: #ffffff;
+    --chip: #eef2f8; --done: #e8f3ea; --auto: #f3eefb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151b; --card: #1b2029; --ink: #e8ebf0; --muted: #a3acbb; --line: #2c3340;
+      --ok: #6fbf73; --watch: #e0a44a; --warn: #ef6b6b; --accent: #6fa3ff; --accent-ink: #0d1117;
+      --chip: #242b37; --done: #1f2f24; --auto: #2a2338; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header, main, footer { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 20px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 28px 0 10px; }
+  .sub { color: var(--muted); margin-top: 2px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+  .chip b { font-weight: 600; }
+  .spacer { flex: 1; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  select, input { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 8px; }
+  .guide { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+  .guide ol { margin: 6px 0 0; padding-left: 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 10px; padding: 12px 14px; }
+  .kpi.watching { border-left-color: var(--watch); } .kpi.warning { border-left-color: var(--warn); }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
+  .kpi .unit { font-size: 15px; color: var(--muted); margin-left: 3px; }
+  .kpi .note { color: var(--muted); font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
+  @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card.closed { background: var(--done); } .card.auto { background: var(--auto); }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .status { font-size: 13px; font-weight: 600; }
+  .status.wait { color: var(--warn); } .status.busy { color: var(--watch); } .status.done { color: var(--ok); } .status.self { color: var(--accent); }
+  .card p { margin: 8px 0; }
+  .card .why { color: var(--muted); font-size: 13px; }
+  .options { display: grid; gap: 8px; margin-top: 10px; }
+  .option { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .option.rec { border-color: var(--accent); }
+  .option .text { flex: 1; } .option .name { font-weight: 600; } .option .desc { color: var(--muted); font-size: 13px; }
+  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); margin-left: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  pre { background: var(--chip); padding: 8px 10px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  .risk { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .banner { position: sticky; top: 0; z-index: 5; background: var(--watch); color: #fff; padding: 8px 16px; text-align: center; font-weight: 600; display: none; }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; display: none; max-width: calc(100% - 32px); }
+  #login { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; padding: 16px; }
+  #login form { background: var(--card); border-radius: 12px; padding: 18px; width: 100%; max-width: 340px; display: grid; gap: 10px; }
+  footer { color: var(--muted); font-size: 12.5px; padding-top: 24px; padding-bottom: 28px; }
+</style>
+</head>
+<body>
+<div class="banner" id="banner" role="status" aria-live="polite"></div>
+<header>
+  <h1>Monday Brief</h1>
+  <div class="sub">CrunchCo Distribution Center, Harrisburg PA · Supply Chain Orchestrator 2026.1</div>
+  <div class="bar">
+    <span class="chip">Data as of <b id="snapshot">…</b></span>
+    <span class="chip">Briefing <b id="clock">…</b> <span class="muted">(business clock)</span></span>
+    <span class="chip">Weather
+      <select id="weather" aria-label="Weather mode">
+        <option value="replay">replay (recorded week)</option>
+        <option value="historical">historical (real hours)</option>
+        <option value="live">live forecast</option>
+      </select> <span id="weatherNote" class="muted"></span></span>
+    <span class="spacer"></span>
+    <a id="dashLink" href="/csp/mondaybrief/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayBrief/Warehouse.dashboard" target="_blank" rel="noopener">IRIS BI dashboard</a>
+    <a href="/api/mondaybrief/v1/_spec" target="_blank" rel="noopener">API spec</a>
+    <a href="/csp/sc/EnsPortal.WFWorklist.zen?$NAMESPACE=SC" target="_blank" rel="noopener" title="SCO's Workflow inbox: the same tasks as the cards">Workflow inbox</a>
+    <a href="/csp/sc/EnsPortal.MessageViewer.zen?$NAMESPACE=SC" target="_blank" rel="noopener" title="Production messages; open one for its Visual Trace">Messages and Visual Trace</a>
+    <button id="reset" title="Back to Monday 07:30 with the four issues">Reset demo</button>
+  </div>
+  <div class="guide">
+    <b>Two minutes, four steps.</b>
+    <ol>
+      <li>Read the four numbers: they are SCO KPIs, on the business clock.</li>
+      <li>Each card is an SCO issue waiting for Sam. Pick an option: it goes to SCO's Workflow, the analysis acts on the data and closes the issue.</li>
+      <li>Watch the other cards, the pick list and the next-lot API change. Some issues close by themselves when the data no longer supports them.</li>
+      <li>Reset demo puts everything back.</li>
+    </ol>
+  </div>
+</header>
+<main>
+  <h2>Monday morning numbers</h2>
+  <div class="kpis" id="kpis"></div>
+
+  <h2>Sam's decisions</h2>
+  <div class="cards" id="cards"></div>
+
+  <h2>Today's pick list <span class="muted" id="pickCount"></span></h2>
+  <div class="panel" id="picklist"></div>
+
+  <h2>Next-expiring lot API (task 2)</h2>
+  <div class="panel">
+    <div class="row">
+      <label>Item <select id="item"></select></label>
+      <label>Ship date <input id="shipDate" type="date"></label>
+      <button class="primary" id="nextLot">Get next lot</button>
+    </div>
+    <pre id="curl"></pre>
+    <div id="lotResult"></div>
+  </div>
+</main>
+<footer>
+  The contest dataset stops on Friday 11 December 2026; every date rule here uses the business clock, Monday 14 December
+  2026 07:30, never the system date. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>
+  (CC BY 4.0). Storage zones and their outdoor air share are declared assumptions (see data/README.md).
+</footer>
+
+<div id="login">
+  <form id="loginForm">
+    <b>Sign in to the Monday Brief API</b>
+    <span class="muted">Local Docker: SuperUser / SYS. Online demo: the account in the README.</span>
+    <input id="user" autocomplete="username" placeholder="User" required>
+    <input id="pass" type="password" autocomplete="current-password" placeholder="Password" required>
+    <button class="primary" type="submit">Sign in</button>
+    <span id="loginError" class="risk"></span>
+  </form>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const API = '/api/mondaybrief/v1';
+let auth = null;
+try { auth = sessionStorage.getItem('mbAuth'); } catch (e) {}
+let state = null;
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) { if (kid !== null && kid !== undefined) el.append(kid instanceof Node ? kid : String(kid)); }
+  return el;
+}
+const money = v => '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const num = v => Number(v).toLocaleString('en-US');
+function when(ts) {
+  if (!ts) return '';
+  const d = new Date(ts.replace(' ', 'T'));
+  return d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) + (ts.length > 10 ? ', ' + ts.slice(11, 16) : '');
+}
+function toast(text, ms) {
+  const t = document.getElementById('toast'); t.textContent = text; t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', ms || 4000);
+}
+
+async function api(path, options) {
+  const opts = Object.assign({headers: {}}, options || {});
+  opts.headers['Authorization'] = 'Basic ' + auth;
+  if (opts.body) opts.headers['Content-Type'] = 'application/json';
+  const res = await fetch(API + path, opts);
+  if (res.status === 401) { showLogin('Wrong user or password, or the session expired.'); throw new Error('401'); }
+  const text = await res.text();
+  let body = null; try { body = text ? JSON.parse(text) : null; } catch (e) { body = {error: text}; }
+  if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+  return body;
+}
+
+function showLogin(message) {
+  document.getElementById('login').style.display = 'flex';
+  document.getElementById('loginError').textContent = message || '';
+}
+document.getElementById('loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  auth = btoa(document.getElementById('user').value + ':' + document.getElementById('pass').value);
+  try { await loadAll(); try { sessionStorage.setItem('mbAuth', auth); } catch (e) {} document.getElementById('login').style.display = 'none'; }
+  catch (e) { if (e.message !== '401') document.getElementById('loginError').textContent = e.message; }
+});
+
+async function loadAll() {
+  state = await api('/brief');
+  renderHeader(); renderKpis(); renderCards();
+  await loadPicklist();
+}
+
+function renderHeader() {
+  document.getElementById('snapshot').textContent = when(state.snapshotDate);
+  document.getElementById('clock').textContent = when(state.clock);
+  document.getElementById('weather').value = state.weatherMode;
+  const w = state.weather || {};
+  document.getElementById('weatherNote').textContent = (w.used && w.used !== state.weatherMode)
+    ? 'using ' + w.used + ': ' + (w.why || state.weatherMode + ' not available') : (w.source ? '· ' + w.source : '');
+  const item = document.getElementById('item');
+  if (!item.options.length) {
+    for (const it of state.items) item.append(h('option', {value: it.id}, it.id + ' · ' + it.name));
+    item.value = 'PART004';
+    document.getElementById('shipDate').value = state.clock.slice(0, 10);
+    showCurl();
+    nextLot();
+  }
+}
+
+function renderKpis() {
+  const box = document.getElementById('kpis'); box.replaceChildren();
+  for (const k of state.kpis) {
+    const note = (k.unit === '%' && k.scoValue !== undefined && Number(k.scoValue) !== Number(k.value))
+      ? 'SCO shows ' + k.scoValue + ' (whole percent, rounded up)' : (k.raw !== undefined ? '' : '');
+    const detail = k.raw !== undefined ? (k.name === 'ExpiringInventoryShare' ? money(k.raw) + ' of ' + money(k.base) : num(k.raw) + ' of ' + num(k.base)) : '';
+    box.append(h('div', {class: 'kpi ' + (k.level || '')},
+      h('div', {class: 'label'}, k.label),
+      h('div', {}, h('span', {class: 'value'}, k.unit === '% RH' || k.unit === '%' ? Number(k.value).toFixed(1) : num(k.value)), h('span', {class: 'unit'}, k.unit)),
+      h('div', {class: 'note'}, [detail, note].filter(Boolean).join(' · ')),
+      h('div', {class: 'note'}, 'watch at ' + k.watching + ', alarm at ' + k.warning)));
+  }
+}
+
+function cardStatus(c) {
+  if (c.status === 'closed' && c.resolutionType === 'noLongerValid') return ['self', 'Closed by itself: no longer valid'];
+  if (c.status === 'closed') return ['done', 'Decided' + (c.decided ? ': ' + c.decided : '')];
+  if (c.status === 'workflow' && c.analysisStatus === 'workflow') return ['wait', 'Waiting for Sam'];
+  if (c.status === 'workflow action triggered' || c.pending) return ['busy', 'Applying Sam\'s choice…'];
+  return ['busy', 'SCO is analysing…'];
+}
+
+function renderCards() {
+  const box = document.getElementById('cards'); box.replaceChildren();
+  if (!state.decisions.length) box.append(h('div', {class: 'panel muted'}, 'No issue yet: SCO creates them from the KPIs in a few seconds.'));
+  for (const c of state.decisions) {
+    const [cls, label] = cardStatus(c);
+    const open = c.status === 'workflow' && c.analysisStatus === 'workflow' && !c.pending;
+    const card = h('div', {class: 'card' + (cls === 'done' ? ' closed' : cls === 'self' ? ' auto' : '')},
+      h('h3', {}, c.title),
+      h('div', {class: 'status ' + cls}, label),
+      c.rootCause ? h('p', {}, c.rootCause) : null,
+      c.impact ? h('p', {class: 'why'}, c.impact) : null);
+    if (c.scenario && c.scenario.options.length) {
+      const rows = c.scenario.options.map((o, i) => h('tr', {},
+        h('td', {}, String.fromCharCode(65 + i) + ' · ' + (o.description || o.rule), o.recommended ? h('span', {class: 'tag'}, 'SCO recommends') : null),
+        h('td', {class: 'num'}, num(o.christmasBaskets)), h('td', {class: 'num'}, money(o.christmasMargin)), h('td', {class: 'num'}, num(o.lateBasketsLeftOut)),
+        h('td', {}, h('button', {class: o.recommended ? 'primary' : '', disabled: !open, onclick: () => decide(c, String(i + 1), String.fromCharCode(65 + i))}, 'Choose ' + String.fromCharCode(65 + i)))));
+      card.append(h('div', {class: 'panel'}, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Scenario Analysis option'), h('th', {class: 'num'}, 'Baskets today'), h('th', {class: 'num'}, 'Margin'), h('th', {class: 'num'}, 'Late baskets left out'), h('th', {}, ''))),
+        h('tbody', {}, rows))));
+    } else if (c.options.length) {
+      card.append(h('div', {class: 'options'}, c.options.map(o => h('div', {class: 'option' + (o.recommended ? ' rec' : '')},
+        h('div', {class: 'text'}, h('div', {class: 'name'}, o.name, o.recommended ? h('span', {class: 'tag'}, 'recommended') : null), h('div', {class: 'desc'}, o.description)),
+        h('button', {class: o.recommended ? 'primary' : '', disabled: !open, onclick: () => decide(c, String(o.number), o.name)}, 'Choose')))));
+    }
+    box.append(card);
+  }
+}
+
+async function decide(card, option, name) {
+  card.pending = true; card.decided = name; renderCards();
+  try {
+    await api('/decisions/' + encodeURIComponent(card.issueId), {method: 'POST', body: JSON.stringify({option})});
+    toast('Sent to SCO: ' + name + '. The analysis is applying it…', 6000);
+  } catch (e) { toast('SCO refused: ' + e.message, 8000); card.pending = false; renderCards(); return; }
+  const remembered = Object.fromEntries(state.decisions.map(c => [c.issueId, c.decided]));
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 3000));
+    const next = await api('/brief');
+    for (const c of next.decisions) if (remembered[c.issueId]) c.decided = remembered[c.issueId];
+    const mine = next.decisions.find(c => c.issueId === card.issueId);
+    if (!mine || mine.status === 'closed') {
+      state = next; renderHeader(); renderKpis(); renderCards(); await loadPicklist(); await nextLot();
+      const others = next.decisions.filter(c => c.issueId !== card.issueId && c.resolutionType === 'noLongerValid').length;
+      toast('Done: ' + name + (others ? '. ' + others + ' other issue(s) closed by themselves.' : '.'), 7000);
+      return;
+    }
+  }
+  toast('Still applying: reload in a moment.', 6000);
+}
+
+async function loadPicklist() {
+  const p = await api('/picklist');
+  document.getElementById('pickCount').textContent = '· ' + p.count + ' reservation lines';
+  const box = document.getElementById('picklist'); box.replaceChildren();
+  if (!p.count) { box.append(h('span', {class: 'muted'}, 'Nothing reserved yet. Sam\'s decisions on the lot, the shortage and the API fill it.')); return; }
+  const lines = p.lines.slice(0, 40);
+  box.append(h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'Pick by'), h('th', {}, 'Component'), h('th', {}, 'Lot'), h('th', {class: 'num'}, 'Units'), h('th', {}, 'Basket'), h('th', {}, 'Order line'), h('th', {}, 'Decision'))),
+    h('tbody', {}, lines.map(l => h('tr', {},
+      h('td', {class: l.lotAtRisk ? 'risk' : ''}, when(l.pickBy), l.lotAtRisk ? ' · lot at risk' : ''),
+      h('td', {}, l.componentName), h('td', {}, h('code', {}, l.lotId.slice(0, 8))), h('td', {class: 'num'}, num(l.quantity)),
+      h('td', {}, l.basketId), h('td', {}, h('code', {}, l.salesOrderLineId.slice(0, 8))), h('td', {}, l.decisionType))))));
+  if (p.count > lines.length) box.append(h('div', {class: 'muted'}, '… and ' + (p.count - lines.length) + ' more lines (GET ' + API + '/picklist).'));
+}
+
+function showCurl() {
+  const item = document.getElementById('item').value, ship = document.getElementById('shipDate').value;
+  document.getElementById('curl').textContent = 'curl -u <user>:<password> "' + location.origin + API + '/lots/next?item=' + item + (ship ? '&shipDate=' + ship : '') + '"';
+}
+document.getElementById('item').addEventListener('change', showCurl);
+document.getElementById('shipDate').addEventListener('change', showCurl);
+document.getElementById('nextLot').addEventListener('click', () => nextLot());
+async function nextLot() {
+  const item = document.getElementById('item').value, ship = document.getElementById('shipDate').value;
+  const box = document.getElementById('lotResult'); box.replaceChildren();
+  try {
+    const r = await api('/lots/next?item=' + encodeURIComponent(item) + (ship ? '&shipDate=' + encodeURIComponent(ship) : ''));
+    box.append(r.lot
+      ? h('p', {}, h('b', {}, 'Next lot: '), h('code', {}, r.lot.lotId), ' · ' + num(r.lot.free) + ' free of ' + num(r.lot.quantity) + ' · expires ' + when(r.lot.expirationDate) + ' · ' + r.lot.daysOfShelfLife + ' days of shelf life on the ship date · pick by ' + when(r.lot.pickBy))
+      : h('p', {class: 'risk'}, 'No lot of ' + r.itemName + ' can ship on that date.'));
+    if (r.skippedLots.length) box.append(h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Skipped lot'), h('th', {}, 'Expires'), h('th', {class: 'num'}, 'Quantity'), h('th', {class: 'num'}, 'Free'), h('th', {}, 'Reason'))),
+      h('tbody', {}, r.skippedLots.map(s => h('tr', {}, h('td', {}, h('code', {}, s.lotId.slice(0, 8))), h('td', {}, when(s.expirationDate)), h('td', {class: 'num'}, num(s.quantity)), h('td', {class: 'num'}, num(s.free)), h('td', {}, s.reason))))));
+  } catch (e) { box.append(h('p', {class: 'risk'}, e.message)); }
+}
+
+document.getElementById('weather').addEventListener('change', async ev => {
+  try { await api('/weather', {method: 'POST', body: JSON.stringify({mode: ev.target.value})}); toast('Weather mode ' + ev.target.value + ': the weather service is fetching. If it fails it falls back to replay.', 7000); setTimeout(loadAll, 6000); }
+  catch (e) { toast(e.message, 6000); }
+});
+
+document.getElementById('reset').addEventListener('click', async () => {
+  if (!confirm('Reset the demo? Every decision is undone and the four issues come back.')) return;
+  const btn = document.getElementById('reset'), banner = document.getElementById('banner');
+  btn.disabled = true; banner.style.display = 'block'; banner.textContent = 'Resetting the data…';
+  try {
+    await api('/reset', {method: 'POST'});
+    for (let i = 0; i < 60; i++) {
+      await loadAll();
+      const ready = state.decisions.filter(c => c.status === 'workflow' && c.analysisStatus === 'workflow').length;
+      banner.textContent = 'Reset done. SCO is analysing the issues: ' + ready + ' of 4 ready for Sam…';
+      if (ready >= 4) break;
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    await nextLot();
+    toast('Back to Monday 07:30: four issues waiting for Sam.', 6000);
+  } catch (e) { toast('Reset failed: ' + e.message, 8000); }
+  banner.style.display = 'none'; btn.disabled = false;
+});
+
+if (auth) loadAll().catch(e => { if (e.message !== '401') toast(e.message, 8000); }); else showLogin();
+setInterval(() => { if (auth && !document.hidden && state && state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) loadAll().catch(() => {}); }, 5000);
+</script>
+</body>
+</html>

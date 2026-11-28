@@ -20,8 +20,9 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 	quit:##class(%File).Exists(##class(MondayBrief.Risk.Service).#BUILDMARKER) $$$OK
 	set request = ##class(MondayBrief.Msg.WeatherRequest).%New()
 	set request.mode = ..Mode
-	set sc = ..SendRequestSync(..#OPERATION, request, .response)
+	set sc = ..SendRequestSync(..#OPERATION, request, .response), why = ""
 	if 'sc && (..Mode '= "replay") {
+		set why = $system.Status.GetOneErrorText(sc)
 		$$$LOGWARNING("Weather mode "_..Mode_" failed, using replay: "_$system.Status.GetErrorText(sc))
 		set request = ##class(MondayBrief.Msg.WeatherRequest).%New()
 		set request.mode = "replay"
@@ -30,6 +31,7 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 	if 'sc { $$$LOGERROR("Weather: "_$system.Status.GetErrorText(sc)) quit $$$OK }
 	set hours = ##class(%DynamicArray).%FromJSON(response.hours)
 	set sc = ##class(MondayBrief.Humidity).Import(hours, response.source, .count)
+	do ##class(MondayBrief.Humidity).NoteImport(..Mode, response.mode, response.source, count, why)
 	$$$LOGINFO("Weather "_response.mode_": "_count_" hours from "_response.source_" "_$system.Status.GetErrorText(sc))
 	set sc = ##class(MondayBrief.Risk.Engine).Refresh(1)
 	if 'sc { $$$LOGERROR("Refresh after weather: "_$system.Status.GetErrorText(sc)) }

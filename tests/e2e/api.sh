@@ -19,7 +19,7 @@ docker compose up -d --force-recreate > /dev/null 2>&1
 for i in $(seq 1 40); do [ "$(code "$A/picklist")" = 200 ] && break; sleep 3; done
 
 ok "spec version" "$(get /_spec | json "d.get('swagger')")" 2.0
-ok "spec paths" "$(get /_spec | json "len(d['paths'])")" 5
+ok "spec paths" "$(get /_spec | json "len(d['paths'])")" 9
 ok "no password -> 401" "$(curl -s -o /dev/null -w "%{http_code}" "$A/lots/next?item=PART004")" 401
 ok "next PART004" "$(get "/lots/next?item=PART004" | json "d['lot']['lotId'][:8], d['lot']['free'], len(d['skippedLots'])")" "7c6c1fec 93 5"
 ok "next PART004 shipping Tuesday" "$(get "/lots/next?item=PART004&shipDate=2026-12-15" | json "d['lot']['lotId'][:8]")" 258f96f8

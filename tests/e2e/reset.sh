@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# End-to-end check of the Brief API and the Reset demo on a fresh container of the built image
+# (docker compose up --force-recreate). Sam takes every decision through POST /decisions (the lot, the candy cane
+# shortage with option C, the humid zone), then POST /reset must bring back the state right after the install, and a
+# new decision must work again. Run from the repository root after "docker compose build".
+set -u
+P=$(grep MB_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/mondaybrief/v1"; FAIL=0
+ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
+sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
+while rs.%Next() { write "=", rs.%GetData(1), ! }
+halt
+EOS
+}
+brief() { curl -s -u SuperUser:SYS "$A/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); $1"; }
+waiting() { for i in $(seq 1 60); do n=$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null); [ "${n:-0}" = "$1" ] && break; sleep 3; done; echo "${n:-0}"; }
+decide() {
+  id=$(brief "print([c['issueId'] for c in d['decisions'] if c['kpi'] == '$1'][0])")
+  curl -s -o /dev/null -w "%{http_code}" -u SuperUser:SYS -H Content-Type:application/json -X POST -d "{\"option\":\"$2\"}" "$A/decisions/$id"
+}
+state() {
+  ok "$1: issues waiting for Sam" "$(waiting 4)" 4
+  ok "$1: reservations" "$(sql "SELECT COUNT(*) FROM SC_Data.Reservation")" 0
+  ok "$1: received lots" "$(sql "SELECT COUNT(*) FROM SC_Data.ProductInventory WHERE uid %STARTSWITH 'IN-'")" 0
+  ok "$1: truck d9882c88" "$(sql "SELECT status FROM SC_Data.SupplyShipment WHERE uid = 'd9882c88-e199-4d8b-a7c6-42243814230c'")" Shipped
+  # Every candy cane and peppermint bark lot by the doors: 7,929 units (2,480 of them shippable, the humidity risk).
+  ok "$1: candy by the doors" "$(sql "SELECT SUM(quantity) FROM SC_Data.ProductInventory WHERE locationNumber = 'ZONE-DOORS' AND productId IN ('PART001','PART002')")" 7929
+  ok "$1: humidity risk units" "$(sql "SELECT quantity FROM SC_Data.RiskItem WHERE uid = 'HUMIDITY-ZONE-DOORS'")" 2480
+  ok "$1: tasks in Sam's inbox (lot, truck, humidity)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 3
+  ok "$1: business clock" "$(brief "print(d['clock'])")" "2026-12-14 07:30:00"
+  ok "$1: weather mode" "$(brief "print(d['weatherMode'], d['weather']['used'])")" "replay replay"
+  ok "$1: KPIs" "$(brief "print(' '.join(str(k['value']) for k in d['kpis']))")" "51.2 150 40.4 62.4"
+}
+
+docker compose up -d --force-recreate > /dev/null 2>&1
+state "fresh"
+ok "page served by the gateway" "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$P/brief/index.html")" 200
+ok "truck card names the supplier and the short truck id" "$(brief "c = [c for c in d['decisions'] if c['kpi'] == 'DockCheckInToday'][0]; print('truck d9882c88 from Cocoa Ridge Chocolatiers (SUP-0003)' in c['rootCause'])")" True
+ok "option B described for people" "$(brief "c = [c for c in d['decisions'] if c['kpi'] == 'ShortageToday'][0]; print(c['scenario']['options'][1]['description'])")" "Most baskets today, then most margin"
+# Historical weather is not available for future business days: the service falls back to replay, and says so.
+curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -d '{"mode":"historical"}' "$A/weather"
+sleep 8
+ok "historical asked, replay used" "$(brief "print(d['weatherMode'], d['weather']['used'], bool(d['weather']['why']))")" "historical replay True"
+ok "decide the lot (pick today)" "$(decide LotsAtRiskToday 1)" 202
+sleep 15
+ok "decide the shortage (option C)" "$(decide ShortageToday 3)" 202
+sleep 20
+ok "decide the humid zone (move)" "$(decide HumidityRiskNext72h 1)" 202
+sleep 20
+ok "after the decisions: lines reserved" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 86
+ok "after the decisions: issues closed" "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))")" 4
+ok "a closed issue cannot be decided again" "$(decide LotsAtRiskToday 1)" 409
+ok "reset" "$(curl -s -o /dev/null -w "%{http_code}" -u SuperUser:SYS -X POST "$A/reset")" 200
+state "after reset"
+ok "after reset: decide the shortage (option B)" "$(decide ShortageToday 2)" 202
+sleep 20
+ok "after reset: option B reserves 43 lines" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 43
+[ $FAIL = 0 ] && echo "RESET E2E PASSED" || { echo "RESET E2E FAILED"; exit 1; }

@@ -65,6 +65,50 @@ XData OpenAPI [ MimeType = application/json ]
         }
       }
     },
+    "/brief": {
+      "get": {
+        "operationId": "GetBrief",
+        "summary": "Everything the Monday Brief page shows",
+        "description": "Business clock, snapshot date, weather mode, the top KPIs (exact value and the value SCO shows) and one card per decision of Sam (the latest issue of each issue KPI, with root cause, impact, options and, for Scenario Analysis, the impacts of each option).",
+        "responses": {"200": {"description": "The brief"}}
+      }
+    },
+    "/decisions/{issueId}": {
+      "post": {
+        "operationId": "Decide",
+        "summary": "Sam picks an option on an issue",
+        "description": "Calls SCO's completeissueworkflow: SCO resumes the analysis, which applies the option and closes the issue.",
+        "parameters": [
+          {"name": "issueId", "in": "path", "required": true, "type": "string"},
+          {"name": "body", "in": "body", "required": true, "schema": {"type": "object", "required": ["option"], "properties": {"option": {"type": "string"}}}}
+        ],
+        "responses": {
+          "202": {"description": "Accepted by SCO"},
+          "400": {"description": "Missing option", "schema": {"$ref": "#/definitions/Error"}},
+          "409": {"description": "SCO refused (issue not waiting for Sam)", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/reset": {
+      "post": {
+        "operationId": "ResetDemo",
+        "summary": "Reset demo: the data as after the install, Monday 07:30, the four issues again",
+        "responses": {"200": {"description": "What was undone"}}
+      }
+    },
+    "/weather": {
+      "post": {
+        "operationId": "SetWeather",
+        "summary": "Switch the weather mode (replay, historical, live); the weather service fetches right away",
+        "parameters": [
+          {"name": "body", "in": "body", "required": true, "schema": {"type": "object", "required": ["mode"], "properties": {"mode": {"type": "string", "enum": ["replay", "historical", "live"]}}}}
+        ],
+        "responses": {
+          "200": {"description": "Mode set"},
+          "400": {"description": "Unknown mode", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
     "/_spec": {
       "get": {
         "operationId": "GetSpec",

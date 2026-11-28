@@ -38,7 +38,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 		set sc = ##class(MondayBrief.Reservations).ReserveForLot(context.lotId, "", 1, .plan)
 		set context.analysis.severity = 1
 		set context.analysis.urgency = 1
-		set context.analysis.rootCauseAnalysis = (+risk.quantity)_" units of "_name_" (lot "_context.lotId_") leave the 21-day shelf-life window at "_$piece(risk.deadline, " ", 2)_" on "_$piece(risk.deadline, " ", 1)_". After that they cannot ship to stores."
+		set context.analysis.rootCauseAnalysis = (+risk.quantity)_" units of "_name_" (lot "_##class(MondayBrief.Cube.Util).ShortId(context.lotId)_") leave the 21-day shelf-life window at "_$piece(risk.deadline, " ", 2)_" on "_$piece(risk.deadline, " ", 1)_". After that they cannot ship to stores."
 		set context.analysis.impactAnalysis = "Picking today: "_plan.units_" units go into "_plan.baskets_" baskets on open orders due "_plan.firstDue_" to "_plan.lastDue_", baskets that can be assembled now. Otherwise $"_risk.riskValue_" of stock goes to clearance."
 		do context.createNewScenario()
 		set context.newScenario.optionNumber = "1"

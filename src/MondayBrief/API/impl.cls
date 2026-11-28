@@ -64,6 +64,43 @@ ClassMethod GetPickList() As %DynamicObject
 	quit result
 }
 
+/// GET /brief
+ClassMethod GetBrief() As %DynamicObject
+{
+	set sc = ##class(MondayBrief.Brief).State(.result)
+	if 'sc { quit ..Fail(500, ..Message(sc)) }
+	quit result
+}
+
+/// POST /decisions/{issueId} {"option": "1"}
+ClassMethod Decide(issueId As %String, body As %DynamicObject) As %DynamicObject
+{
+	set option = $select($isobject($get(body)):body.option, 1:"")
+	if option = "" { quit ..Fail(400, "option is required") }
+	set sc = ##class(MondayBrief.Brief).Decide(issueId, option, .result, .code)
+	if 'sc { quit ..Fail(500, ..Message(sc)) }
+	if code >= 300 { quit ..Fail(409, $select(result.Message'="":result.Message, result.message'="":result.message, 1:result.%ToJSON())) }
+	do ..%SetStatusCode("202")
+	quit {"issueId": (issueId), "option": (option), "sco": (result)}
+}
+
+/// POST /reset
+ClassMethod ResetDemo() As %DynamicObject
+{
+	set sc = ##class(MondayBrief.Demo).Reset(.result)
+	if 'sc { quit ..Fail(500, ..Message(sc)) }
+	quit result
+}
+
+/// POST /weather {"mode": "replay" | "historical" | "live"}
+ClassMethod SetWeather(body As %DynamicObject) As %DynamicObject
+{
+	set mode = $select($isobject($get(body)):body.mode, 1:"")
+	set sc = ##class(MondayBrief.Brief).SetWeatherMode(mode)
+	if 'sc { quit ..Fail(400, ..Message(sc)) }
+	quit {"weatherMode": (mode)}
+}
+
 /// GET /_spec: the specification in MondayBrief.API.spec, with the host of the request.
 ClassMethod GetSpec() As %DynamicObject
 {

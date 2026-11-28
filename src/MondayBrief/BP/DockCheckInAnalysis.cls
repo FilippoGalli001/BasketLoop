@@ -54,12 +54,12 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 	}
 	set context.hasRisk = (truck '= "")
 	if context.hasRisk {
-		set name = ##class(MondayBrief.Cube.Util).ProductName(context.componentId), supplier = $list(truck, 1)
+		set name = ##class(MondayBrief.Cube.Util).ProductName(context.componentId), supplier = ##class(MondayBrief.Cube.Util).SupplierName($list(truck, 1))
 		set sc = ##class(MondayBrief.Inbound).OverdueTrucks(context.componentId, .trucks, .units)
 		set n = $order(trucks(""), -1)
 		set context.analysis.severity = 1
 		set context.analysis.urgency = 1
-		set context.analysis.rootCauseAnalysis = "Store orders due today are "_(+risk.quantity)_" "_name_" short of the free shippable stock. "_n_" trucks carrying "_(+units)_" "_name_" are past their ETA and not confirmed at the dock. The nearest is "_context.shipmentId_" from "_supplier_", ETA "_$list(truck, 2)_", expected by "_$list(truck, 3)_" with the supplier's typical delay."
+		set context.analysis.rootCauseAnalysis = "Store orders due today are "_(+risk.quantity)_" "_name_" short of the free shippable stock. "_n_" trucks carrying "_(+units)_" "_name_" are past their ETA and not confirmed at the dock. The nearest is truck "_##class(MondayBrief.Cube.Util).ShortId(context.shipmentId)_" from "_supplier_", ETA "_$list(truck, 2)_", expected by "_$list(truck, 3)_" with the supplier's typical delay."
 		set context.analysis.impactAnalysis = "If it is at the dock, confirming it adds "_##class(MondayBrief.Inbound).Contents(context.shipmentId)_" to the stock now, and the shortage is decided again on the new stock. If it is not, a reminder asks "_supplier_" for a delivery time."
 		do context.createNewScenario()
 		set context.newScenario.optionNumber = "1"

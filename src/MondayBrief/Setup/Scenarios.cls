@@ -16,7 +16,7 @@ XData Templates [ MimeType = application/json ]
     "transformation": {"name": "MBAllocationPolicies", "rules": [
       {"name": "OldestFirst", "description": "Oldest orders first", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).OldestFirst()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"},
-      {"name": "MostBaskets", "description": "Most baskets by the ship-by date", "type": "ObjectScript",
+      {"name": "MostBaskets", "description": "Most baskets today, then most margin", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).MostBaskets()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"},
       {"name": "OldestFirstRemind", "description": "Oldest orders first, and remind the supplier of the nearest overdue truck", "type": "ObjectScript",
        "expression": "##class(MondayBrief.SAM.Allocation).OldestFirstRemind()", "parameters": ["shipBy"], "callAction": "MondayBriefSAMCallAction"}]},

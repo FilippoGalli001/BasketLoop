@@ -100,6 +100,19 @@ ClassMethod Import(pHours As %DynamicArray, pSource As %String, Output pCount As
 	quit sc
 }
 
+/// Remember the last import: the mode asked for, the mode used (replay when historical or live failed) and the source.
+ClassMethod NoteImport(pRequested As %String, pUsed As %String, pSource As %String, pHours As %Integer, pWhy As %String = "")
+{
+	set ^MondayBrief("weather") = {"requested": (pRequested), "used": (pUsed), "source": (pSource), "hours": (+pHours), "why": (pWhy), "clock": (##class(MondayBrief.Clock).Now())}.%ToJSON()
+}
+
+/// The last import as noted by NoteImport, or "".
+ClassMethod LastImport() As %DynamicObject
+{
+	quit:$get(^MondayBrief("weather"))="" ""
+	quit ##class(%DynamicObject).%FromJSON(^MondayBrief("weather"))
+}
+
 ClassMethod Save(pZone As %String, pTime As %String, pTemp As %Numeric, pRh As %Numeric, pDew As %Numeric, pSource As %String, pForecast As %Boolean) As %Status [ Private ]
 {
 	set uid = "WX-"_pZone_"-"_$translate(pTime, " :-", "T")
@@ -207,7 +220,8 @@ ClassMethod ZoneOf(pComponent As %String) As %String
 }
 
 /// Declared zones (data/mondaybrief): StorageZone objects, and the zone of every lot from its component.
-ClassMethod LoadZones(pDir As %String) As %Status
+/// pVerbose = 0 inside a REST request, where a write would go into the HTTP response.
+ClassMethod LoadZones(pDir As %String, pVerbose As %Boolean = 1) As %Status
 {
 	set sc = $$$OK
 	try {
@@ -225,7 +239,7 @@ ClassMethod LoadZones(pDir As %String) As %Status
 			if rs.%SQLCODE < 0 { $$$ThrowStatus($$$ERROR($$$SQLCode, rs.%SQLCODE, rs.%Message)) }
 			set lots = lots + rs.%ROWCOUNT
 		}
-		write "Zones: ", zones, " storage zones, ", lots, " lots placed", !
+		write:pVerbose "Zones: ", zones, " storage zones, ", lots, " lots placed", !
 	} catch ex {
 		set sc = ex.AsStatus()
 	}

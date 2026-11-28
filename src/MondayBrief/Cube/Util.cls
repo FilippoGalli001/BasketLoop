@@ -101,6 +101,20 @@ ClassMethod Revenue(pLineId As %String, pQuantityShipped As %Numeric) As %Numeri
 	quit +pQuantityShipped * ..UnitPrice(pLineId)
 }
 
+/// Supplier for people: "Cocoa Ridge Chocolatiers (SUP-0003)".
+ClassMethod SupplierName(pSupplierId As %String) As %String
+{
+	quit:pSupplierId="" ""
+	&sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :pSupplierId)
+	quit $select(SQLCODE=0:name_" ("_pSupplierId_")", 1:pSupplierId)
+}
+
+/// First 8 characters of a uid, for texts people read (the full uid stays in the data and the API).
+ClassMethod ShortId(pUid As %String) As %String
+{
+	quit $extract(pUid, 1, 8)
+}
+
 /// Six-hour block of a reading time for the dashboard chart: "2026-12-15 08:00:00" -> "12-15 06:00".
 ClassMethod Block6h(pReadingTime As %String) As %String
 {

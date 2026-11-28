@@ -51,4 +51,23 @@ ClassMethod AddItem(pName As %String, pClassName As %String, pEnabled As %Boolea
 	quit sc
 }
 
+
+/// Value of a setting of a production item (pTarget "Host" or "Adapter"), "" if it is not set.
+ClassMethod GetSetting(pItem As %String, pTarget As %String, pName As %String) As %String
+{
+	set prod = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION)
+	quit:'$isobject(prod) ""
+	for i=1:1:prod.Items.Count() {
+		set item = prod.Items.GetAt(i)
+		continue:item.Name'=pItem
+		for j=1:1:item.Settings.Count() {
+			set setting = item.Settings.GetAt(j)
+			if (setting.Name = pName) && (setting.Target = pTarget) { quit }
+			set setting = ""
+		}
+		quit
+	}
+	quit $select($isobject($get(setting)):setting.Value, 1:"")
+}
+
 }

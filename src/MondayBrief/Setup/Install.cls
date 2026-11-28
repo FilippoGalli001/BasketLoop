@@ -197,12 +197,14 @@ ClassMethod SSL() As %Status
 
 /// Web application in the SC namespace with Analytics enabled, so IRIS BI (User Portal, Analyzer, dashboards) works.
 /// Import the recorded week of weather (replay mode) for the outdoor air and every storage zone.
-ClassMethod WeatherReplay(pFile As %String) As %Status
+/// pVerbose = 0 inside a REST request (Reset demo), where a write would go into the HTTP response.
+ClassMethod WeatherReplay(pFile As %String, pVerbose As %Boolean = 1) As %Status
 {
 	set sc = ##class(MondayBrief.Humidity).ReadReplay(pFile, .hours, .source)
 	quit:'sc sc
 	set sc = ##class(MondayBrief.Humidity).Import(hours, source, .count)
-	write "Weather: ", count, " hours from ", source, !
+	write:pVerbose "Weather: ", count, " hours from ", source, !
+	do:sc ##class(MondayBrief.Humidity).NoteImport("replay", "replay", source, count)
 	set:sc ^MondayBrief("replayFile") = pFile
 	quit sc
 }
@@ -309,7 +311,9 @@ ClassMethod Production() As %Status
 	// container reach Sam in about 30 s instead of minutes (measured 28/11).
 	set queue("Adapter:CallInterval") = 2
 	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem("Queue Issue Analysis", "SC.Core.BP.Service.QueueIssueAnalysis", 1, 1, .queue)
-	write:sc "Production: issue analysis queue every 2 s", !
+	// Same for the Scenario Analysis queue (30 s by default): the shortage issue waited 30 s for its scenario run.
+	set:sc sc = ##class(MondayBrief.Setup.Production).AddItem("Queue Scenario Analysis", "SC.Core.BP.Service.QueueScenarioAnalysis", 1, 1, .queue)
+	write:sc "Production: issue and scenario analysis queues every 2 s", !
 	quit sc
 }
 
