@@ -201,7 +201,7 @@ ClassMethod MoveSensitive(pFrom As %String, pTo As %String, Output pResult As %D
 /// Sam keeps the stock where it is: the humidity risk of the zone turns Accepted for its current first hour above WARN.
 ClassMethod Accept(pZone As %String) As %Status
 {
-	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", ..RiskUid(pZone))
+	set risk = ##class(MondayBrief.Risk.Engine).Current(..RiskUid(pZone))
 	quit:'$isobject(risk) $$$ERROR($$$GeneralError, "No humidity risk for "_pZone)
 	set risk.status = "Accepted"
 	quit risk.%Save()

@@ -142,7 +142,7 @@ ClassMethod LatestExpiration(pComponent As %String) As %String
 /// the next business day). The reminder itself goes through the Production (MondayBrief Supplier Portal).
 ClassMethod MarkReminded(pComponent As %String) As %Status
 {
-	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", ##class(MondayBrief.Risk.Engine).DockUid(pComponent))
+	set risk = ##class(MondayBrief.Risk.Engine).Current(##class(MondayBrief.Risk.Engine).DockUid(pComponent))
 	quit:'$isobject(risk) $$$ERROR($$$GeneralError, "No dock check-in risk for "_pComponent)
 	set risk.remindedAt = ##class(MondayBrief.Clock).Now(), risk.status = "Reminded"
 	quit risk.%Save()

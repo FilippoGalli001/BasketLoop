@@ -15,6 +15,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 </parameters>
 </property>
 <property name='zoneId' type='%String' instantiate='0' />
+<property name='riskUid' type='%String' instantiate='0' >
+<parameters>
+<parameter name='MAXLEN'  value='120' />
+</parameters>
+</property>
 <property name='targetZone' type='%String' instantiate='0' />
 <property name='hasRisk' type='%Boolean' instantiate='0' />
 <property name='actionStatus' type='%Status' instantiate='0' />
@@ -32,7 +37,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 	}
 	set context.hasRisk = 0, now = ##class(MondayBrief.Clock).Now()
 	if $isobject(risk) {
-		set context.zoneId = risk.subjectId
+		set context.zoneId = risk.subjectId, context.riskUid = risk.uid
 		set sc = ##class(MondayBrief.Humidity).Outlook(context.zoneId, now, .firstWarn, .first, .max, .warnHours, .watchHours)
 		set context.hasRisk = $isobject(first)
 	}
@@ -93,7 +98,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <code name='act' xpos='335' ypos='850' >
 <![CDATA[
 	// context.issueId is empty after the Workflow wait (the context is reloaded); request.issueId survives.
-	if '##class(MondayBrief.Risk.Engine).IsActionable(##class(MondayBrief.Humidity).RiskUid(context.zoneId), request.issueId, .why) {
+	if '##class(MondayBrief.Risk.Engine).IsActionable(context.riskUid, request.issueId, .why) {
 		$$$LOGINFO("Humidity, zone "_context.zoneId_", option "_context.selectedOption_" not applied: "_why)
 		set issue = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.Issue", request.issueId)
 		if $isobject(issue) && (issue.status '= "closed") { do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(request.issueId, $$$OK) }

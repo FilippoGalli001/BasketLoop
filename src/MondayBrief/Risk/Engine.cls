@@ -11,6 +11,9 @@
 /// - HumidityRisk: a storage zone holds sensitive stock and its RH goes above 60% in the next 72 hours (MondayBrief.Humidity).
 ///   Accepted (not Open) when Sam keeps the stock there, for as long as the first hour above 60% stays the same.
 /// SCO's tasks only build SCO's own cubes, so Refresh rebuilds ours and asks SCO to update the KPI issues right away.
+/// Episodes: once the issue of a record is closed, SCO never raises another issue for that record (sco-bug-reports
+/// #9). A risk that opens again after its issue was closed therefore gets a new record, an episode: the first one has
+/// the risk's key as uid (DOCK-PART001), the next ones DOCK-PART001~2, ~3. See Episode().
 Class MondayBrief.Risk.Engine
 {
 
@@ -92,8 +95,7 @@ ClassMethod LotsAtRisk(pNow As %String, Output found) As %Status
 			set h = $zdatetimeh(pickBy, 3)
 			continue:($piece(h, ",") > $piece(next, ","))||(($piece(h, ",") = $piece(next, ","))&&($piece(h, ",", 2) > $piece(next, ",", 2)))
 			set lot = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.ProductInventory", lotId)
-			set uid = "LOTRISK-"_lotId
-			set risk = ..Risk(uid)
+			set risk = ..Episode("LOTRISK-"_lotId, 1), uid = risk.uid
 			set risk.riskType = "LotAtRisk", risk.subjectId = lotId, risk.productId = lot.productId
 			set risk.siteLocationId = lot.siteLocationId, risk.deadline = pickBy, risk.quantity = free
 			set risk.riskValue = $fnumber(free * ##class(MondayBrief.Cube.Util).UnitCost(lot.productId), "", 2)
@@ -131,16 +133,18 @@ ClassMethod Shortages(pNow As %String, ByRef found) As %Status
 		for {
 			set comp = $order(avail(comp), 1, free) quit:comp=""
 			set short = need(comp) - free
-			set uid = ..ShortageUid(comp), risk = ..Risk(uid)
+			set status = $select($data(decidable(comp)):"Open", 1:"AwaitingSupply")
+			set risk = ..Episode(..ShortageUid(comp), status = "Open"), uid = risk.uid
 			set risk.riskType = "ComponentShortage", risk.subjectId = comp, risk.productId = comp
 			set risk.deadline = today_" 23:59:59", risk.quantity = short
-			set risk.status = $select($data(decidable(comp)):"Open", 1:"AwaitingSupply"), risk.computedAt = pNow
+			set risk.status = status, risk.computedAt = pNow
 			$$$ThrowOnError(risk.%Save())
 			set found(uid) = ""
 			$$$ThrowOnError(##class(MondayBrief.Inbound).OverdueTrucks(comp, .trucks))
 			continue:'$data(trucks(1), truck)
-			set uid = ..DockUid(comp), risk = ..Risk(uid)
-			set reminded = (risk.remindedAt '= "") && ($piece(risk.remindedAt, " ", 1) = today)
+			set current = ..Current(..DockUid(comp))
+			set reminded = $isobject(current) && (current.remindedAt '= "") && ($piece(current.remindedAt, " ", 1) = today)
+			set risk = $select(reminded:current, 1:..Episode(..DockUid(comp), 1)), uid = risk.uid
 			set risk.riskType = "DockCheckIn", risk.subjectId = $list(truck, 1), risk.productId = comp
 			set risk.deadline = $list(truck, 4), risk.quantity = short
 			set risk.status = $select(reminded:"Reminded", 1:"Open"), risk.computedAt = pNow
@@ -166,8 +170,9 @@ ClassMethod HumidityRisks(pNow As %String, ByRef found) As %Status
 			continue:firstWarn=""
 			$$$ThrowOnError(##class(MondayBrief.Humidity).SensitiveStock(zone, .units, .value, , .main))
 			continue:units<=0
-			set uid = ##class(MondayBrief.Humidity).RiskUid(zone), risk = ..Risk(uid)
-			set accepted = (risk.status = "Accepted") && (risk.deadline = firstWarn)
+			set key = ##class(MondayBrief.Humidity).RiskUid(zone), current = ..Current(key)
+			set accepted = $isobject(current) && (current.status = "Accepted") && (current.deadline = firstWarn)
+			set risk = $select(accepted:current, 1:..Episode(key, 1)), uid = risk.uid
 			set risk.riskType = "HumidityRisk", risk.subjectId = zone, risk.productId = main
 			set risk.siteLocationId = ##class(MondayBrief.Humidity).#SITE, risk.deadline = firstWarn
 			set risk.quantity = units, risk.riskValue = $fnumber(value, "", 2)
@@ -179,6 +184,43 @@ ClassMethod HumidityRisks(pNow As %String, ByRef found) As %Status
 		set sc = ex.AsStatus()
 	}
 	quit sc
+}
+
+/// The record to write for a risk key. pOpen: the risk is open now. A new episode when the risk opens again (the current
+/// episode is not Open) and the current episode's issue is closed; otherwise the current episode (or the first one).
+/// A risk that stays Open after a decision keeps its episode: no repeated issue for the same decision.
+ClassMethod Episode(pKey As %String, pOpen As %Boolean) As SC.Data.RiskItem
+{
+	set current = ..Current(pKey, .n)
+	if '$isobject(current) {
+		set risk = ##class(SC.Data.RiskItem).%New(), risk.uid = pKey
+		quit risk
+	}
+	quit:'pOpen current
+	quit:current.status="Open" current
+	quit:'..IssueClosed(current.uid) current
+	set risk = ##class(SC.Data.RiskItem).%New(), risk.uid = pKey_"~"_(n + 1)
+	quit risk
+}
+
+/// The latest episode of a risk key, "" if there is none. pEpisode = its number (1 for the key itself).
+ClassMethod Current(pKey As %String, Output pEpisode As %Integer) As SC.Data.RiskItem
+{
+	set pEpisode = 0, best = ""
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, uid FROM SC_Data.RiskItem WHERE uid = ? OR uid %STARTSWITH ?", pKey, pKey_"~")
+	while rs.%Next() {
+		set n = $select(rs.uid=pKey:1, 1:+$piece(rs.uid, "~", 2))
+		if n > pEpisode { set pEpisode = n, best = rs.ID }
+	}
+	quit $select(best="":"", 1:##class(SC.Data.RiskItem).%OpenId(best))
+}
+
+/// True if a closed SCO issue points at this risk record.
+ClassMethod IssueClosed(pUid As %String) As %Boolean
+{
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE impactedObjectId = ? AND status = 'closed'", pUid)
+	quit:'rs.%Next() 0
+	quit rs.n > 0
 }
 
 ClassMethod ShortageUid(pComponent As %String) As %String
@@ -260,13 +302,6 @@ ClassMethod CloseOrphanTasks(Output pClosed As %Integer) As %Status
 		set sc = ex.AsStatus()
 	}
 	quit sc
-}
-
-ClassMethod Risk(pUid As %String) As SC.Data.RiskItem [ Private ]
-{
-	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", pUid)
-	set:'$isobject(risk) risk = ##class(SC.Data.RiskItem).%New(), risk.uid = pUid
-	quit risk
 }
 
 }

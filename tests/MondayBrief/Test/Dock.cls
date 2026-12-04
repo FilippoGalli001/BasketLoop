@@ -134,6 +134,39 @@ Method TestConfirmAfterDecision()
 	do $$$AssertEquals(..FreeOf("PART001"), 441, "Free candy canes")
 }
 
+/// SCO never raises a second issue for a record whose issue is closed (sco-bug-reports #9). Monday: the truck's issue
+/// closes after the reminder. Tuesday the risk opens again: it must come back as a new record, DOCK-PART001~2.
+Method TestNewEpisodeAfterClosedIssue()
+{
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Monday risks")
+	set issue = ##class(SC.Data.Issue).%New()
+	set issue.uid = "TEST-ISSUE-DOCK", issue.description = "test", issue.triggerType = "KPI", issue.triggerObjectId = "DockCheckInToday"
+	set issue.impactedObjectType = "RiskItem", issue.impactedObjectId = "DOCK-PART001", issue.status = "closed", issue.severity = 1
+	do $$$AssertStatusOK(issue.%Save(), "Closed issue of the truck risk")
+	do $$$AssertStatusOK(##class(MondayBrief.Inbound).MarkReminded("PART001"), "Reminder recorded")
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Monday risks again")
+	do $$$AssertEquals(..Risk("DOCK-PART001").status, "Reminded", "Same record while the reminder holds")
+	do $$$AssertNotTrue($isobject(##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", "DOCK-PART001~2")), "No new episode on Monday")
+	do $$$AssertStatusOK(##class(MondayBrief.Clock).Set("2026-12-15 07:30:00"), "Clock to Tuesday")
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Tuesday risks")
+	do $$$AssertEquals(..Risk("DOCK-PART001~2").status, "Open", "Tuesday: a new episode, open")
+	do $$$AssertEquals(..Risk("DOCK-PART001").status, "Resolved", "The old episode is resolved")
+	set current = ##class(MondayBrief.Risk.Engine).Current("DOCK-PART001", .n)
+	do $$$AssertEquals(n, 2, "Current episode")
+	do $$$AssertEquals(current.uid, "DOCK-PART001~2", "Current record")
+}
+
+/// Without a closed issue a risk that opens again keeps its record (no needless new episodes).
+Method TestSameEpisodeWithoutClosedIssue()
+{
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Monday risks")
+	do $$$AssertStatusOK(##class(MondayBrief.Inbound).MarkReminded("PART001"), "Reminder recorded")
+	do $$$AssertStatusOK(##class(MondayBrief.Clock).Set("2026-12-15 07:30:00"), "Clock to Tuesday")
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Tuesday risks")
+	do $$$AssertEquals(..Risk("DOCK-PART001").status, "Open", "Same record, open again")
+	do $$$AssertNotTrue($isobject(##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", "DOCK-PART001~2")), "No new episode")
+}
+
 Method Risk(pUid As %String) As SC.Data.RiskItem [ Private ]
 {
 	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", pUid)

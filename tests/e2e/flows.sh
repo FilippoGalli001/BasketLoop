@@ -3,7 +3,8 @@
 # (docker compose up --force-recreate). Run from the repository root after "docker compose build".
 #   flow (b): Sam decides the candy cane shortage with option C (oldest orders first + reminder): 39 lines reserved,
 #             one reminder to the mock supplier portal, the shortage issue closed by Sam's decision (bpl), the dock
-#             issue closed by itself (noLongerValid) and its Workflow task closed, no new issue after a minute;
+#             issue closed by itself (noLongerValid) and its Workflow task closed, no new issue after a minute; on
+#             Tuesday the reminder expires and the truck comes back as a new issue (a new risk record, SCO bug #9);
 #   flow (a): Sam confirms the nearest truck at the dock first: 3 lots, 510 candy canes, the dock issue closed by Sam's
 #             decision, the shortage issue closed by itself.
 # Expected numbers: scripts/reference_dock.py. Also checks that the risk engine service stayed idle during the build.
@@ -43,6 +44,15 @@ ok "dock issue" "$(issue DockCheckInToday)" "closed noLongerValid"
 ok "tasks in Sam's inbox (lot and humidity)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 2
 sleep 65
 ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 4
+# Tuesday 07:30: the reminder has expired and the truck risk opens again. SCO never raises a second issue for a record
+# whose issue is closed (sco-bug-reports #9), so the risk comes back as a new record, and SCO opens its issue.
+MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC > /dev/null 2>&1 <<'EOS'
+do ##class(MondayBrief.Clock).Set("2026-12-15 07:30:00")
+do ##class(MondayBrief.Risk.Engine).Refresh(1)
+halt
+EOS
+for i in $(seq 1 40); do st=$(sql "SELECT status FROM SC_Data.Issue WHERE impactedObjectId = 'DOCK-PART001~2'"); [ "$st" = workflow ] && break; sleep 3; done
+ok "Tuesday: the truck comes back to Sam as a new issue (SCO bug #9 worked around)" "$st" workflow
 
 echo "== flow (a): truck confirmed before the decision"
 fresh

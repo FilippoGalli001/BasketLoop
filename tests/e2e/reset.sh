@@ -37,10 +37,15 @@ state "fresh"
 ok "page served by the gateway" "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$P/brief/index.html")" 200
 ok "truck card names the supplier and the short truck id" "$(brief "c = [c for c in d['decisions'] if c['kpi'] == 'DockCheckInToday'][0]; print('truck d9882c88 from Cocoa Ridge Chocolatiers (SUP-0003)' in c['rootCause'])")" True
 ok "option B described for people" "$(brief "c = [c for c in d['decisions'] if c['kpi'] == 'ShortageToday'][0]; print(c['scenario']['options'][1]['description'])")" "Most baskets today, then most margin"
-# Historical weather is not available for future business days: the service falls back to replay, and says so.
+# Historical weather: Open-Meteo serves the business days only from about 16 days before them, so the answer depends on
+# the real date of the run. Either historical is used, or the service falls back to replay and says why. Then back to
+# replay, so the decisions below run on the same weather every time.
 curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -d '{"mode":"historical"}' "$A/weather"
 sleep 8
-ok "historical asked, replay used" "$(brief "print(d['weatherMode'], d['weather']['used'], bool(d['weather']['why']))")" "historical replay True"
+ok "historical asked: used, or replay with the reason" "$(brief "w = d['weather']; print(d['weatherMode'], (w['used'] == 'historical' and not w['why']) or (w['used'] == 'replay' and bool(w['why'])))")" "historical True"
+curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -d '{"mode":"replay"}' "$A/weather"
+sleep 8
+ok "replay again" "$(brief "print(d['weatherMode'], d['weather']['used'])")" "replay replay"
 ok "decide the lot (pick today)" "$(decide LotsAtRiskToday 1)" 202
 sleep 15
 ok "decide the shortage (option C)" "$(decide ShortageToday 3)" 202

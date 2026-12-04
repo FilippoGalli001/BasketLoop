@@ -19,6 +19,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <parameter name='MAXLEN'  value='100' />
 </parameters>
 </property>
+<property name='riskUid' type='%String' instantiate='0' >
+<parameters>
+<parameter name='MAXLEN'  value='120' />
+</parameters>
+</property>
 <property name='actionStatus' type='%Status' instantiate='0' />
 </context>
 <sequence xend='200' yend='1000' >
@@ -33,7 +38,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 		set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", context.issue.impactedObjectId)
 	}
 	if $isobject(risk) {
-		set context.lotId = risk.subjectId
+		set context.lotId = risk.subjectId, context.riskUid = risk.uid
 		set name = ##class(MondayBrief.Cube.Util).ProductName(risk.productId)
 		set sc = ##class(MondayBrief.Reservations).ReserveForLot(context.lotId, "", 1, .plan)
 		set context.analysis.severity = 1
@@ -80,7 +85,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <![CDATA[
 	// context.issueId is empty after the Workflow wait (the context is reloaded); request.issueId survives.
 	// The issue may have closed by itself while waiting (the lot was reserved by another decision, or its time passed).
-	if '##class(MondayBrief.Risk.Engine).IsActionable("LOTRISK-"_context.lotId, request.issueId, .why) {
+	if '##class(MondayBrief.Risk.Engine).IsActionable(context.riskUid, request.issueId, .why) {
 		$$$LOGINFO("Lot "_context.lotId_", option "_context.selectedOption_" not applied: "_why)
 		set issue = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.Issue", request.issueId)
 		if $isobject(issue) && (issue.status '= "closed") { do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(request.issueId, $$$OK) }
