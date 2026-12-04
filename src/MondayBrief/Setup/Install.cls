@@ -81,6 +81,7 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(..SSL())
 		$$$ThrowOnError(..WebApp())
 		$$$ThrowOnError(..ApiApp())
+		$$$ThrowOnError(##class(MondayBrief.Rest.AutoDocs).Enable(..#APIAPP))
 		$$$ThrowOnError(##class(MondayBrief.Clock).Set(##class(MondayBrief.Clock).#DEFAULT))
 		$$$ThrowOnError(..LoadDataset(pDataDir))
 		$$$ThrowOnError(..StandardCost())

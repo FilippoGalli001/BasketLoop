@@ -20,6 +20,9 @@ for i in $(seq 1 40); do [ "$(code "$A/picklist")" = 200 ] && break; sleep 3; do
 
 ok "spec version" "$(get /_spec | json "d.get('swagger')")" 2.0
 ok "spec paths" "$(get /_spec | json "len(d['paths'])")" 9
+ok "autodocs UI (no auth needed, DPI-I-767)" "$(curl -s -o /dev/null -w "%{http_code}" "$A/docs/")" 200
+ok "autodocs HTML content-type" "$(curl -s -o /dev/null -w "%{content_type}" "$A/docs/" | grep -qi 'text/html' && echo ok || echo bad)" ok
+ok "autodocs live openapi.json" "$(curl -s "$A/docs/openapi.json" | json "d['swagger'], d['x-autodocs']['mode'], len(d['paths'])")" "2.0 spec-first 9"
 ok "no password -> 401" "$(curl -s -o /dev/null -w "%{http_code}" "$A/lots/next?item=PART004")" 401
 ok "next PART004" "$(get "/lots/next?item=PART004" | json "d['lot']['lotId'][:8], d['lot']['free'], len(d['skippedLots'])")" "7c6c1fec 93 5"
 ok "next PART004 shipping Tuesday" "$(get "/lots/next?item=PART004&shipDate=2026-12-15" | json "d['lot']['lotId'][:8]")" 258f96f8
