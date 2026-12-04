@@ -14,6 +14,7 @@ XData OpenAPI [ MimeType = application/json ]
     "version": "1.0.0"
   },
   "basePath": "/api/mondaybrief/v1",
+  "externalDocs": {"description": "Monday Brief page", "url": "/brief/"},
   "schemes": ["http", "https"],
   "consumes": ["application/json"],
   "produces": ["application/json"],
@@ -26,8 +27,8 @@ XData OpenAPI [ MimeType = application/json ]
         "summary": "The in-stock lot of an item that expires next and can still ship",
         "description": "Lots in order of expiration date. Returns the first one with quantity, not in clearance, with more than 21 days of shelf life at the ship date and with free units (quantity minus reserved). Every lot before it is listed in skippedLots with its reason. Read only.",
         "parameters": [
-          {"name": "item", "in": "query", "required": true, "type": "string", "description": "Item (component) id, for example PART004"},
-          {"name": "shipDate", "in": "query", "required": false, "type": "string", "description": "Ship date YYYY-MM-DD, not before the business date; default the business clock"}
+          {"name": "item", "in": "query", "required": true, "type": "string", "description": "Item (component) id, for example PART004", "x-example": "PART004"},
+          {"name": "shipDate", "in": "query", "required": false, "type": "string", "description": "Ship date YYYY-MM-DD, not before the business date; default the business clock", "x-example": "2026-12-14"}
         ],
         "responses": {
           "200": {"description": "The next lot (lot is null if no lot can ship) and the lots skipped before it", "schema": {"$ref": "#/definitions/NextLot"}},

@@ -1,5 +1,5 @@
 /// Minimal legacy %CSP.REST dispatch class (UrlMap only, no %REST.Spec) used by MondayBrief.Test.AutoDocs
-/// to verify automatic OpenAPI introspection of non-spec-first IRIS REST applications (DPI-I-767).
+/// to check the spec IRIS generates for a REST application that is not spec-first (DPI-I-767).
 Class MondayBrief.Test.LegacyRestSample Extends %CSP.REST
 {
 

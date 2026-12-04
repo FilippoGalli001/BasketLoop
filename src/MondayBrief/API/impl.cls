@@ -3,6 +3,9 @@
 Class MondayBrief.API.impl Extends %REST.Impl [ ProcedureBlock ]
 {
 
+/// Interactive docs at /api/mondaybrief/v1/docs/, enabled again each time this class compiles (idea DPI-I-767).
+Projection AutoDocs As MondayBrief.Rest.AutoDocsProjection;
+
 Parameter ExposeServerExceptions = 0;
 
 /// Decision type and id written on reservations made through the API.

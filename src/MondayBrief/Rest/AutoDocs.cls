@@ -1,10 +1,13 @@
-/// Automatic interactive OpenAPI documentation (/docs and /docs/openapi.json) for any %CSP.REST dispatch class.
-/// Implements InterSystems Community Opportunity idea DPI-I-767 ("Automatically Expose Interactive API Documentation"):
-///   - Spec-first (%REST.Spec): reads the OpenAPI XData of the sibling .spec class and updates host/basePath live.
-///   - Legacy %CSP.REST (UrlMap): introspects XData UrlMap routes and CompiledMethod comments/parameters on the fly.
-/// Enable on any REST web application in one call: do ##class(MondayBrief.Rest.AutoDocs).Enable("/api/mondaybrief/v1")
-/// Serves read-only metadata under a minimal role (%DB_<NS>:R); actual "Try it out" calls hit the target API with the
-/// caller's own credentials.
+/// Interactive OpenAPI documentation (<app>/docs/ and <app>/docs/openapi.json) for a %CSP.REST web application.
+/// Implements the InterSystems Community Opportunity idea DPI-I-767 ("Automatically Expose Interactive API Documentation").
+///   - Spec-first (%REST.Spec): the OpenAPI XData of the .spec class, with host and basePath of the running app.
+///   - Legacy %CSP.REST (UrlMap only): the spec IRIS generates from the UrlMap and the method comments
+///     (%REST.API.GetWebRESTApplication, the same as /api/mgmnt/v1/:ns/spec/:app).
+/// Automatic: add "Projection AutoDocs As MondayBrief.Rest.AutoDocsProjection;" to the dispatch class (or to the .impl
+/// class of a spec-first API), and every web application that dispatches to it gets /docs when the class compiles.
+/// By hand: do ##class(MondayBrief.Rest.AutoDocs).Enable("/api/mondaybrief/v1").
+/// The docs application opens without a password and only reads class metadata (role with %DB_<NS>:R); "Try it out"
+/// calls the API itself with the caller's own credentials.
 Class MondayBrief.Rest.AutoDocs Extends %CSP.REST
 {
 
@@ -66,7 +69,80 @@ ClassMethod Enable(pWebAppUrl As %String, pDocsSuffix As %String = "/docs") As %
 		}
 		set $namespace = ns
 		set ^MondayBrief.AutoDocs(docsUrl) = $listbuild(targetUrl, dispatch)
+		write:$x>0 !
 		write "AutoDocs: ", docsUrl, " -> ", targetUrl, " (", dispatch, ")", !
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Remove the docs application of a web application, if AutoDocs created it.
+ClassMethod Disable(pWebAppUrl As %String, pDocsSuffix As %String = "/docs") As %Status
+{
+	set sc = $$$OK
+	try {
+		set docsUrl = ..NormalizePath(pWebAppUrl)_..NormalizePath(pDocsSuffix)
+		new $namespace
+		set $namespace = "%SYS"
+		quit:'##class(Security.Applications).Exists(docsUrl)
+		$$$ThrowOnError(##class(Security.Applications).Get(docsUrl, .props))
+		quit:$get(props("DispatchClass"))'=$classname()
+		$$$ThrowOnError(##class(Security.Applications).Delete(docsUrl))
+		set ns = $get(props("NameSpace"))
+		if ns '= "" { set $namespace = ns  kill ^MondayBrief.AutoDocs(docsUrl) }
+		write:$x>0 !
+		write "AutoDocs: ", docsUrl, " removed", !
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Enable /docs for every web application that dispatches to pClass. pClass may also be the .impl or .spec class of a
+/// spec-first API: then the web applications of its .disp class. pApps = how many were enabled. Used by
+/// AutoDocsProjection when the class compiles.
+ClassMethod EnableFor(pClass As %String, Output pApps As %Integer) As %Status
+{
+	set sc = $$$OK, pApps = 0
+	try {
+		$$$ThrowOnError(..AppsFor(pClass, .apps))
+		for i = 1:1:apps {
+			$$$ThrowOnError(..Enable(apps(i)))
+			set pApps = pApps + 1
+		}
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// Remove /docs from every web application that dispatches to pClass (see EnableFor).
+ClassMethod DisableFor(pClass As %String) As %Status
+{
+	set sc = $$$OK
+	try {
+		$$$ThrowOnError(..AppsFor(pClass, .apps))
+		for i = 1:1:apps { $$$ThrowOnError(..Disable(apps(i))) }
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+/// The web applications whose dispatch class is pClass, or the .disp sibling of a .impl or .spec class.
+ClassMethod AppsFor(pClass As %String, Output pApps) As %Status [ Private ]
+{
+	kill pApps
+	set pApps = 0, sc = $$$OK
+	set last = $piece(pClass, ".", *), dispatch = pClass
+	if (last = "impl") || (last = "spec") { set dispatch = $piece(pClass, ".", 1, *-1)_".disp" }
+	try {
+		new $namespace
+		set $namespace = "%SYS"
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE DispatchClass = ?", dispatch)
+		$$$ThrowSQLIfError(rs.%SQLCODE, rs.%Message)
+		while rs.%Next() { set pApps = pApps + 1, pApps(pApps) = rs.Name }
 	} catch ex {
 		set sc = ex.AsStatus()
 	}
@@ -111,8 +187,9 @@ ClassMethod OpenApiJson() As %Status
 	quit $$$OK
 }
 
-/// Build an OpenAPI 2.0 specification for any %CSP.REST dispatch class.
-/// Supports spec-first (%REST.Spec sibling .spec class) and legacy %CSP.REST classes (UrlMap introspection).
+/// The OpenAPI 2.0 specification of a %CSP.REST dispatch class, for the web application pBasePath.
+/// Spec-first (a %REST.Spec class): its OpenAPI XData, which keeps the schemas and the query parameters. Legacy
+/// (UrlMap only): the spec IRIS generates for the web application, which must exist.
 ClassMethod Spec(pDispatchClass As %String, pBasePath As %String = "", pHost As %String = "", Output pSC As %Status) As %DynamicObject
 {
 	set pSC = $$$OK, spec = ""
@@ -120,7 +197,7 @@ ClassMethod Spec(pDispatchClass As %String, pBasePath As %String = "", pHost As 
 		if pDispatchClass = "" || '##class(%Dictionary.CompiledClass).%ExistsId(pDispatchClass) {
 			$$$ThrowStatus($$$ERROR($$$GeneralError, "Dispatch class not found: "_pDispatchClass))
 		}
-		// Mode 1: Spec-first (%REST.Spec). A class <pkg>.disp compiled from <pkg>.spec has sibling XData OpenAPI.
+		// Spec-first: a class <pkg>.disp compiled from <pkg>.spec, whose XData OpenAPI is the source.
 		set specClass = ""
 		if $piece(pDispatchClass, ".", *) = "disp" {
 			set candidate = $piece(pDispatchClass, ".", 1, *-1)_".spec"
@@ -132,19 +209,15 @@ ClassMethod Spec(pDispatchClass As %String, pBasePath As %String = "", pHost As 
 			set xdata = ##class(%Dictionary.CompiledXData).%OpenId(specClass_"||OpenAPI", , .sc)
 			$$$ThrowOnError(sc)
 			set spec = ##class(%DynamicObject).%FromJSON(xdata.Data)
-			if pBasePath '= "" { set spec.basePath = ..NormalizePath(pBasePath) }
-			if pHost '= "" { set spec.host = pHost }
-			set spec."x-autodocs" = {
-				"mode": "spec-first",
-				"dispatchClass": (pDispatchClass),
-				"specClass": (specClass),
-				"idea": "DPI-I-767"
-			}
-			quit
+			set spec."x-autodocs" = {"mode": "spec-first", "dispatchClass": (pDispatchClass), "specClass": (specClass), "idea": "DPI-I-767"}
+		} else {
+			if pBasePath = "" { $$$ThrowStatus($$$ERROR($$$GeneralError, "A legacy REST class needs its web application")) }
+			$$$ThrowOnError(##class(%REST.API).GetWebRESTApplication("", ..NormalizePath(pBasePath), .spec))
+			do ..Complete(spec, pDispatchClass)
+			set spec."x-autodocs" = {"mode": "iris-urlmap", "dispatchClass": (pDispatchClass), "idea": "DPI-I-767"}
 		}
-		// Mode 2: Legacy %CSP.REST (XData UrlMap + CompiledMethod introspection).
-		set spec = ..SpecFromUrlMap(pDispatchClass, pBasePath, pHost, .sc)
-		$$$ThrowOnError(sc)
+		if pBasePath '= "" { set spec.basePath = ..NormalizePath(pBasePath) }
+		if pHost '= "" { set spec.host = pHost }
 	} catch ex {
 		set pSC = ex.AsStatus()
 		set spec = ""
@@ -152,105 +225,38 @@ ClassMethod Spec(pDispatchClass As %String, pBasePath As %String = "", pHost As 
 	quit spec
 }
 
-/// Introspect a legacy %CSP.REST class (XData UrlMap + compiled method comments) into an OpenAPI 2.0 document.
-ClassMethod SpecFromUrlMap(pDispatchClass As %String, pBasePath As %String = "", pHost As %String = "", Output pSC As %Status) As %DynamicObject [ Private ]
+/// Fill what the spec IRIS generates from a UrlMap leaves out: title and description from the class comment, Basic
+/// auth, a summary (the first sentence of the method comment) and a JSON body for POST, PUT and PATCH.
+ClassMethod Complete(pSpec As %DynamicObject, pDispatchClass As %String) [ Private ]
 {
-	set pSC = $$$OK
-	set cls = ##class(%Dictionary.CompiledClass).%OpenId(pDispatchClass, , .pSC)
-	quit:'pSC ""
-	set xdata = ##class(%Dictionary.CompiledXData).%OpenId(pDispatchClass_"||UrlMap", , .pSC)
-	if 'pSC || '$isobject(xdata) {
-		set pSC = $$$ERROR($$$GeneralError, "No OpenAPI or UrlMap XData found in "_pDispatchClass)
-		quit ""
+	set:pSpec.swagger="" pSpec.swagger = "2.0"
+	set cls = ##class(%Dictionary.CompiledClass).%OpenId(pDispatchClass)
+	set desc = $select($isobject(cls):$zstrip($translate(cls.Description, $char(13,10), "  "), "<>W"), 1:"")
+	if '$isobject(pSpec.info) { set pSpec.info = {} }
+	set:pSpec.info.title="" pSpec.info.title = pDispatchClass_" API"
+	set:pSpec.info.version="" pSpec.info.version = "1.0.0"
+	set:(pSpec.info.description="")&&(desc'="") pSpec.info.description = desc
+	if '$isobject(pSpec.securityDefinitions) {
+		set pSpec.securityDefinitions = {"basicAuth": {"type": "basic"}}, pSpec.security = [{"basicAuth": []}]
 	}
-	set clsDesc = $zstrip($translate(cls.Description, $char(13), ""), "<>W")
-	set spec = {
-		"swagger": "2.0",
-		"info": {
-			"title": (pDispatchClass_" API"),
-			"description": ($select(clsDesc'="":clsDesc, 1:"Auto-generated OpenAPI specification from %CSP.REST UrlMap.")),
-			"version": "1.0.0"
-		},
-		"basePath": ($select(pBasePath'="":..NormalizePath(pBasePath), 1:"/")),
-		"schemes": ["http", "https"],
-		"consumes": ["application/json"],
-		"produces": ["application/json"],
-		"securityDefinitions": {"basicAuth": {"type": "basic"}},
-		"security": [{"basicAuth": []}],
-		"paths": {},
-		"definitions": {},
-		"x-autodocs": {
-			"mode": "urlmap-introspection",
-			"dispatchClass": (pDispatchClass),
-			"idea": "DPI-I-767"
-		}
-	}
-	if pHost '= "" { set spec.host = pHost }
-	do xdata.Data.Rewind()
-	set pSC = ##class(%XML.XPATH.Document).CreateFromStream(xdata.Data, .xpath)
-	quit:'pSC ""
-	set pSC = xpath.EvaluateExpression("/Routes", "count(Route)", .cntRes)
-	quit:'pSC ""
-	set count = $select(cntRes.Count()>0:+cntRes.GetAt(1).Value, 1:0)
-	for i=1:1:count {
-		set url = ..XPathAttr(xpath, "/Routes/Route["_i_"]/@Url")
-		set method = $zconvert(..XPathAttr(xpath, "/Routes/Route["_i_"]/@Method"), "L")
-		set call = ..XPathAttr(xpath, "/Routes/Route["_i_"]/@Call")
-		continue:(url="")||(method="")
-		set oaPath = ..ConvertRoutePath(url, .pathParams)
-		if 'spec.paths.%IsDefined(oaPath) { do spec.paths.%Set(oaPath, {}) }
-		set pathObj = spec.paths.%Get(oaPath)
-		set op = {"operationId": (call), "parameters": [], "responses": {
-			"200": {"description": "OK"},
-			"400": {"description": "Bad request"},
-			"401": {"description": "Unauthorized"}
-		}}
-		// Extract summary and full description from the compiled method's /// doc comment.
-		if call '= "" {
-			set m = ##class(%Dictionary.CompiledMethod).%OpenId(pDispatchClass_"||"_call)
-			if $isobject(m) {
-				set desc = $zstrip($translate(m.Description, $char(13), ""), "<>W")
-				set first = $zstrip($piece(desc, $char(10), 1), "<>W")
-				if first '= "" { set op.summary = first }
-				if desc '= "" && (desc '= first) { set op.description = desc }
+	set paths = pSpec.paths.%GetIterator()
+	while paths.%GetNext(.path, .ops) {
+		set it = ops.%GetIterator()
+		while it.%GetNext(.method, .op) {
+			continue:'$isobject(op)
+			set text = $zstrip(op.description, "<>W")
+			set op.description = text
+			if (op.summary = "") && (text '= "") {
+				set first = $piece(text, ". ", 1)
+				set op.summary = first_$select(first=text:"", 1:".")
 			}
+			continue:'$listfind($listbuild("post", "put", "patch"), method)
+			if '$isobject(op.parameters) { set op.parameters = [] }
+			set hasBody = 0, pit = op.parameters.%GetIterator()
+			while pit.%GetNext(, .prm) { set:prm.in="body" hasBody = 1 }
+			do:'hasBody op.parameters.%Push({"name": "body", "in": "body", "required": false, "schema": {"type": "object"}})
 		}
-		if 'op.%IsDefined("summary") { set op.summary = $zconvert(method, "U")_" "_oaPath }
-		// Add path parameters discovered from :param segments.
-		for p=1:1:$get(pathParams) {
-			do op.parameters.%Push({"name": (pathParams(p)), "in": "path", "required": true, "type": "string"})
-		}
-		if (method = "post") || (method = "put") || (method = "patch") {
-			do op.parameters.%Push({"name": "body", "in": "body", "required": false, "schema": {"type": "object"}})
-		}
-		do pathObj.%Set(method, op)
 	}
-	quit spec
-}
-
-/// Convert IRIS UrlMap path "/items/:id/lots/:lot" to OpenAPI "/items/{id}/lots/{lot}" and return param names.
-ClassMethod ConvertRoutePath(pUrl As %String, Output pParams) As %String [ Private ]
-{
-	kill pParams
-	set pParams = 0, out = ""
-	for i=1:1:$length(pUrl, "/") {
-		set seg = $piece(pUrl, "/", i)
-		if $extract(seg) = ":" {
-			set name = $extract(seg, 2, *)
-			set pParams = pParams + 1, pParams(pParams) = name
-			set seg = "{"_name_"}"
-		}
-		set out = out_$select(i>1:"/", 1:"")_seg
-	}
-	quit $select(out="":"/", 1:out)
-}
-
-ClassMethod XPathAttr(pDoc As %XML.XPATH.Document, pExpr As %String) As %String [ Private ]
-{
-	set sc = pDoc.EvaluateExpression("/", pExpr, .res)
-	quit:'sc ""
-	quit:res.Count()<1 ""
-	quit res.GetAt(1).Value
 }
 
 ClassMethod ResolveCurrent(Output pTargetUrl As %String, Output pDispatch As %String) As %Status [ Private ]
@@ -345,7 +351,7 @@ XData DocsPage [ MimeType = text/html ]
       <span class="chip" id="basePath"></span>
       <span class="chip" id="mode"></span>
       <span class="spacer"></span>
-      <a href="/brief/">Monday Brief</a>
+      <a id="home" href="#" hidden></a>
       <a id="rawSpec" href="#" target="_blank" rel="noopener">openapi.json</a>
     </div>
   </header>
@@ -419,6 +425,7 @@ function h(tag, attrs, ...kids) {
 
 function exampleFromSchema(schema) {
   if (!schema) return {};
+  if (schema.example !== undefined) return schema.example;
   if (schema.$ref && spec && spec.definitions) {
     const name = schema.$ref.split('/').pop();
     return exampleFromSchema(spec.definitions[name]);
@@ -437,10 +444,24 @@ function exampleFromSchema(schema) {
   return {};
 }
 
+// Example values come from the spec: x-example, then default.
 function defaultValue(p) {
-  if (p.name === 'item') return 'PART004';
-  if (p.name === 'shipDate') return '2026-12-14';
+  if (p['x-example'] !== undefined) return String(p['x-example']);
+  if (p.default !== undefined) return String(p.default);
   return '';
+}
+
+// externalDocs (OpenAPI 2.0) links back to the application, shown only if it answers.
+async function showHome(docs) {
+  if (!docs || !docs.url) return;
+  try {
+    const res = await fetch(docs.url, {method: 'HEAD'});
+    if (!res.ok) return;
+    const a = document.getElementById('home');
+    a.href = docs.url;
+    a.textContent = docs.description || docs.url;
+    a.hidden = false;
+  } catch (e) {}
 }
 
 function renderEndpoints() {
@@ -560,6 +581,7 @@ function renderSchemas() {
     document.getElementById('mode').textContent = 'AutoDocs (' + (ad.mode || 'live') + ' · DPI-I-767)';
     renderEndpoints();
     renderSchemas();
+    showHome(spec.externalDocs);
   } catch (e) {
     document.getElementById('title').textContent = 'Failed to load OpenAPI spec: ' + e.message;
   }
