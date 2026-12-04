@@ -16,6 +16,7 @@ docs/*
 external/
 webgateway/durable/*
 !webgateway/durable/.gitkeep
+data/crunchco/*.csv
 *.log
 
 # OS / editor

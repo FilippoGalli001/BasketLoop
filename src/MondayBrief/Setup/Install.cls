@@ -44,6 +44,11 @@ Parameter MOCKPORTALPORT = 9981;
 /// Outbound HTTPS configuration (Open-Meteo, IPM registry).
 Parameter SSLCONFIG = "MondayBrief.SSL";
 
+/// Pinned commit of isc-chlangle/sc-developer-contest-setup for fetching the CrunchCo CSVs cleanly on demand.
+Parameter DATASETCOMMIT = "90f15b90705043aab2cd79092db925acc3604a62";
+
+Parameter DATASETURL = "https://github.com/isc-chlangle/sc-developer-contest-setup/archive/90f15b90705043aab2cd79092db925acc3604a62.tar.gz";
+
 /// Web application for the Brief page and IRIS BI (/csp/sc has Analytics disabled in SCO CE).
 Parameter WEBAPP = "/csp/mondaybrief";
 
@@ -121,6 +126,70 @@ ClassMethod Security() As %Status
 	quit sc
 }
 
+/// Entry point invoked by IPM (module.xml Activate phase). Pauses SCO tasks during install, fetches the CrunchCo
+/// dataset from the pinned contest commit if not yet present, runs the full setup and resumes SCO tasks.
+/// Preserves IPM's outer transaction level: LoadNewModule commits after Activate, while SCO's loaders/cubes can close it.
+ClassMethod RunIpm(pBaseDir As %String) As %Status
+{
+	set sc = $$$OK, paused = 0, tl = $tlevel
+	try {
+		// Re-activations (e.g. zpm "test") do not need to rebuild every cube if the install already ran.
+		if ..Count("SC_Data.Product") > 0 && (##class(%DeepSee.Utils).%GetCubeFactCount("MBInventoryCube") > 0) && ##class(%DeepSee.UserLibrary.Utils).%FolderItemExists("MondayBrief/Warehouse.dashboard") {
+			write "Monday Brief: already installed", !
+			quit
+		}
+		set base = ##class(%File).NormalizeDirectory(pBaseDir)
+		$$$ThrowOnError(..PauseTasks(1))
+		set paused = 1
+		$$$ThrowOnError(..Run(##class(%File).NormalizeDirectory(base_"data/crunchco")))
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	if paused { set sc = $$$ADDSC(sc, ..PauseTasks(0)) }
+	if sc { while $tlevel < tl { tstart } }
+	quit sc
+}
+
+/// Download the CrunchCo CSVs from the pinned contest setup commit if pDataDir does not already hold them.
+/// Uses Embedded Python so pure IPM installs work without shell helpers or committing the 4.5 MB CSVs.
+ClassMethod EnsureDataset(pDataDir As %String) As %Status
+{
+	set dir = ##class(%File).NormalizeDirectory(pDataDir)
+	if ##class(%File).Exists(dir_"products.csv") && ##class(%File).Exists(dir_"BOM.csv") {
+		quit $$$OK
+	}
+	set sc = $$$OK
+	try {
+		set count = ..FetchDatasetPy(dir, ..#DATASETURL, ..#DATASETCOMMIT)
+		write "Dataset fetched from GitHub (", $extract(..#DATASETCOMMIT, 1, 12), "): ", count, " CSV files -> ", dir, !
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
+}
+
+ClassMethod FetchDatasetPy(pDest As %String, pUrl As %String, pCommit As %String) As %Integer [ Language = python, Private ]
+{
+	import io, os, tarfile, urllib.request
+	os.makedirs(pDest, exist_ok=True)
+	req = urllib.request.Request(pUrl, headers={"User-Agent": "sco-monday-brief/1.0"})
+	with urllib.request.urlopen(req, timeout=120) as resp:
+		raw = resp.read()
+	prefix = f"sc-developer-contest-setup-{pCommit}/dataset/"
+	count = 0
+	with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+		for member in tf.getmembers():
+			if not member.isfile() or not member.name.startswith(prefix) or not member.name.endswith(".csv"):
+				continue
+			fname = os.path.basename(member.name)
+			with tf.extractfile(member) as src, open(os.path.join(pDest, fname), "wb") as dst:
+				dst.write(src.read())
+			count += 1
+	if count < 17 or not os.path.exists(os.path.join(pDest, "products.csv")) or not os.path.exists(os.path.join(pDest, "BOM.csv")):
+		raise RuntimeError(f"Expected 17 CrunchCo CSVs including products.csv and BOM.csv, extracted {count}")
+	return count
+}
+
 /// Load the CrunchCo CSVs with SCO's own loader. Skipped if products are already there.
 ClassMethod LoadDataset(pDataDir As %String) As %Status
 {
@@ -128,6 +197,7 @@ ClassMethod LoadDataset(pDataDir As %String) As %Status
 	try {
 		set dir = ##class(%File).NormalizeDirectory(pDataDir)
 		if ..Count("SC_Data.Product") > 0 { write "Dataset: already loaded", ! quit }
+		$$$ThrowOnError(..EnsureDataset(dir))
 		$$$ThrowOnError(##class(SC.Core.Util.DataLoader).LoadData(dir))
 		// LoadData does not load the BOM. DataLoader.LoadBOM expects "bom.csv" with other headers
 		// (e.g. "parentitemid"), while the contest dataset ships "BOM.csv" with "Parent Item Id", "Is Alternate" YES/NO.
@@ -318,7 +388,7 @@ ClassMethod Production() As %Status
 	quit sc
 }
 
-/// Workflow role for Sam. In the demo image SuperUser plays Sam.
+/// Workflow role for Sam. In the demo image SuperUser plays Sam. Idempotent.
 ClassMethod Workflow() As %Status
 {
 	if '##class(EnsLib.Workflow.RoleDefinition).%ExistsId(..#WORKFLOWROLE) {
@@ -327,7 +397,10 @@ ClassMethod Workflow() As %Status
 	if '##class(EnsLib.Workflow.UserDefinition).%ExistsId("SuperUser") {
 		$$$QuitOnError(##class(EnsLib.Workflow.UserDefinition).CreateUser("SuperUser", "Sam (SuperUser)"))
 	}
-	quit ##class(EnsLib.Workflow.RoleDefinition).AddUserToRole(..#WORKFLOWROLE, "SuperUser")
+	if '##class(EnsLib.Workflow.RoleMembership).%ExistsId(..#WORKFLOWROLE_"||SuperUser") {
+		$$$QuitOnError(##class(EnsLib.Workflow.RoleDefinition).AddUserToRole(..#WORKFLOWROLE, "SuperUser"))
+	}
+	quit $$$OK
 }
 
 ClassMethod Count(pTable As %String) As %Integer [ Private ]

@@ -10,6 +10,10 @@ RUN iris start IRIS \
  && iris session IRIS < ipm.script \
  && iris stop IRIS quietly
 
+# Fetch the official CrunchCo CSVs from a pinned commit (kept out of git and IPM to keep packages small).
+COPY --chown=irisowner:irisowner scripts/fetch_dataset.sh scripts/fetch_dataset.sh
+RUN bash scripts/fetch_dataset.sh /opt/irisbuild/data/crunchco
+
 COPY --chown=irisowner:irisowner src src
 COPY --chown=irisowner:irisowner data data
 COPY --chown=irisowner:irisowner iris.script iris.script

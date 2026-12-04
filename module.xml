@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="sco-monday-brief.ZPM">
+    <Module>
+      <Name>sco-monday-brief</Name>
+      <Version>1.0.0</Version>
+      <Description>Monday Brief: BOM-centric holiday warehouse orchestration on InterSystems Supply Chain Orchestrator 2026.1</Description>
+      <Keywords>supply-chain,sco,deepsee,bi,rest,openapi,scenario-analysis,workflow,embedded-python</Keywords>
+      <Author>
+        <Person>Filippo Galli</Person>
+        <CopyrightDate>2026</CopyrightDate>
+        <License>MIT</License>
+      </Author>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Dependencies>
+        <ModuleReference>
+          <Name>isc-supply-chain</Name>
+          <Version>&gt;=1.7.0</Version>
+        </ModuleReference>
+      </Dependencies>
+      <!-- Compile Objects and create the custom SC.Data.* classes before IPM compiles the cubes that depend on them. -->
+      <Invoke Class="%SYSTEM.OBJ" Method="Compile" Phase="Compile" When="Before" CheckStatus="true">
+        <Arg>MondayBrief.Setup.Objects</Arg>
+        <Arg>ck</Arg>
+      </Invoke>
+      <Invoke Class="MondayBrief.Setup.Objects" Method="CreateAll" Phase="Compile" When="Before" CheckStatus="true"/>
+      <Resource Name="MondayBrief.PKG"/>
+      <FileCopy Name="data/mondaybrief/" Target="${cspdir}mondaybrief/data/mondaybrief/"/>
+      <FileCopy Name="data/weather/" Target="${cspdir}mondaybrief/data/weather/"/>
+      <FileCopy Name="webgateway/brief/index.html" Target="${cspdir}mondaybrief/index.html"/>
+      <Invoke Class="MondayBrief.Setup.Install" Method="RunIpm" Phase="Activate" When="After" CheckStatus="true">
+        <Arg>${cspdir}mondaybrief/</Arg>
+      </Invoke>
+      <UnitTest Name="/tests" Package="MondayBrief.Test" Phase="test"/>
+    </Module>
+  </Document>
+</Export>

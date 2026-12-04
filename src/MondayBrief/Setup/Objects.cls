@@ -69,9 +69,10 @@ XData Definitions [ MimeType = application/json ]
 }
 
 /// Create every object that does not exist yet. Idempotent.
+/// Preserves the caller's $tlevel (IPM wraps Compile/Activate in a transaction, while SCO's scmodel can close it).
 ClassMethod CreateAll() As %Status
 {
-	set sc = $$$OK
+	set sc = $$$OK, tl = $tlevel
 	try {
 		set xdata = ##class(%Dictionary.CompiledXData).%OpenId($classname()_"||Definitions", , .sc)
 		$$$ThrowOnError(sc)
@@ -93,6 +94,7 @@ ClassMethod CreateAll() As %Status
 	} catch ex {
 		set sc = ex.AsStatus()
 	}
+	if sc { while $tlevel < tl { tstart } }
 	quit sc
 }
 

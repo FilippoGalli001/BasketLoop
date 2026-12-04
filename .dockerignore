@@ -1,0 +1,13 @@
+.git/
+.claude/
+CLAUDE.md
+DEVLOG.md
+lezioni-contest-49.md
+docs/
+bugs/
+external/
+webgateway/durable/
+data/crunchco/
+.env
+*.log
+__pycache__/

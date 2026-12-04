@@ -25,4 +25,11 @@ Method TestIssueKpisExist()
 	}
 }
 
+/// Calling Install.Workflow() twice must succeed (idempotent: caught during IPM re-activation on 4/12).
+Method TestWorkflowIdempotent()
+{
+	do $$$AssertStatusOK(##class(MondayBrief.Setup.Install).Workflow(), "First Workflow() call succeeds")
+	do $$$AssertStatusOK(##class(MondayBrief.Setup.Install).Workflow(), "Second Workflow() call succeeds")
+}
+
 }
