@@ -16,6 +16,8 @@ docs/*
 external/
 webgateway/durable/*
 !webgateway/durable/.gitkeep
+# Link to the Metabase dashboard, written by bi-setup (compose profile "bi").
+webgateway/brief/bi.json
 data/crunchco/*.csv
 *.log
 

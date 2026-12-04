@@ -115,6 +115,7 @@
       </select> <span id="weatherNote" class="muted"></span></span>
     <span class="spacer"></span>
     <a id="dashLink" href="/csp/mondaybrief/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayBrief/Warehouse.dashboard" target="_blank" rel="noopener">IRIS BI dashboard</a>
+    <a id="biLink" hidden target="_blank" rel="noopener" title="Metabase dashboard on SQL views of SCO, read by a read-only user (docker compose --profile bi)">External BI (Metabase)</a>
     <a href="/api/mondaybrief/v1/docs/" target="_blank" rel="noopener" title="Interactive OpenAPI explorer generated automatically from the REST class (DPI-I-767)">API docs</a>
     <a href="/csp/sc/EnsPortal.WFWorklist.zen?$NAMESPACE=SC" target="_blank" rel="noopener" title="SCO's Workflow inbox: the same tasks as the cards">Workflow inbox</a>
     <a href="/csp/sc/EnsPortal.MessageViewer.zen?$NAMESPACE=SC" target="_blank" rel="noopener" title="Production messages; open one for its Visual Trace">Messages and Visual Trace</a>
@@ -491,6 +492,19 @@ document.getElementById('reset').addEventListener('click', async () => {
   } catch (e) { idle(); toast('Reset failed: ' + e.message, 8000); }
 });
 
+// External BI link: only when the "bi" compose profile wrote bi.json and Metabase answers (no-cors: any reply counts).
+async function biLink() {
+  try {
+    const r = await fetch('/brief/bi.json', {cache: 'no-store'});
+    if (!r.ok) return;
+    const bi = await r.json();
+    const base = bi.url || (location.protocol + '//' + location.hostname + ':' + bi.port);
+    await fetch(base + '/api/health', {mode: 'no-cors', cache: 'no-store'});
+    const a = document.getElementById('biLink');
+    a.href = base + bi.path; a.hidden = false;
+  } catch (e) { /* no BI profile or Metabase down: no link */ }
+}
+biLink();
 if (auth) loadAll().catch(e => { if (e.message !== '401') toast(e.message, 8000); }); else showLogin();
 setInterval(() => { if (auth && !busyOn && !deciding && !document.hidden && state && state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) loadAll().catch(() => {}); }, 5000);
 </script>
