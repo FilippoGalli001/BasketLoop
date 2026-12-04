@@ -20,10 +20,14 @@ EOS
 issue() { sql "SELECT status||' '||NVL(resolutionType,'') FROM SC_Data.Issue WHERE triggerObjectId = '$1' ORDER BY ID DESC" | head -1; }
 fresh() {
   docker compose up -d --force-recreate > /dev/null 2>&1
-  for i in $(seq 1 60); do
+  # Up to 5 minutes: once (4/12, full run with Metabase on) the fourth issue was not there after 3 minutes.
+  start=$SECONDS
+  for i in $(seq 1 100); do
     n=$(sql "SELECT COUNT(*) FROM SC_Data.Issue i WHERE i.status = 'workflow'")
     [ "${n:-0}" = 4 ] && break; sleep 3
   done
+  echo "     (issues after $((SECONDS - start)) s)"
+  [ "${n:-0}" = 4 ] || sql "SELECT status||' '||NVL(triggerObjectId,'')||' '||NVL(description,'') FROM SC_Data.Issue ORDER BY ID" | sed 's/^/     issue: /'
   ok "issues waiting for Sam (lot, shortage, truck, humidity)" "${n:-0}" 4
   ok "risk engine idle during the build" "$(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'MondayBrief Risk Engine' AND Text %STARTSWITH 'Risk engine refresh'")" 1
 }
