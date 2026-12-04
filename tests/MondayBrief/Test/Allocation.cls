@@ -1,10 +1,14 @@
 /// Allocation of the scarce Christmas components on the CrunchCo data at the default business clock
-/// (Monday 14 Dec 2026 07:30, ship by 24 Dec). Expected numbers come from an independent pandas/scipy
-/// computation on the CSV files (same perimeter and tie-break).
+/// (Monday 14 Dec 2026 07:30), ship by 24 Dec and ship by today. Expected numbers come from an independent pandas/scipy
+/// computation on the CSV files, same perimeter and tie-break (scripts/reference_allocation.py; the ship-by-today
+/// numbers are also in the README table "Measured", scripts/measure.py).
 Class MondayBrief.Test.Allocation Extends %UnitTest.TestCase
 {
 
 Parameter SHIPBY = "2026-12-24";
+
+/// The shortage issue of today: lines due by Monday, only the candy canes (PART001) are scarce.
+Parameter TODAY = "2026-12-14";
 
 Method OnBeforeOneTest(testname As %String) As %Status
 {
@@ -36,6 +40,14 @@ Method TestMostBaskets()
 	do ..CheckPolicy("MostBaskets", 162, "2471.88", 39)
 }
 
+/// Options A and B of the shortage issue of today, as published in the README: 39 baskets and 23 late left out
+/// against 43 and 25.
+Method TestTodayOptions()
+{
+	do ..CheckPolicy("OldestFirst", 39, "1134.86", 23, ..#TODAY)
+	do ..CheckPolicy("MostBaskets", 43, "1427.07", 25, ..#TODAY)
+}
+
 /// Two components with 4 and 3 units. Type a uses (2,0) and is worth 5 (at most 2), b uses (1,1) worth 4 (at most 3),
 /// c uses (0,2) worth 3 (at most 1). By hand the best value is 13 (a=1 b=2, or a=2 c=1); a=1 b=1 c=1 and b=3 give 12.
 /// Two optima exist, so only the value and the capacities are asserted.
@@ -49,14 +61,14 @@ Method TestOptimizeSmall()
 	do $$$AssertTrue(counts.b + (2 * counts.c) <= 3, "Second component within capacity")
 }
 
-Method CheckPolicy(pPolicy As %String, pBaskets As %Integer, pMargin As %String, pLate As %Integer) [ Private ]
+Method CheckPolicy(pPolicy As %String, pBaskets As %Integer, pMargin As %String, pLate As %Integer, pShipBy As %String = {..#SHIPBY}) [ Private ]
 {
-	set snap = ##class(MondayBrief.Test.FakeSnapshot).%New()
-	set sc = $classmethod("MondayBrief.SAM.Allocation", pPolicy, ..#SHIPBY, {}, snap)
-	do $$$AssertStatusOK(sc, pPolicy_" runs")
-	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactBaskets(..#SHIPBY, {}, snap), pBaskets, pPolicy_": baskets served")
-	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactMargin(..#SHIPBY, {}, snap), pMargin, pPolicy_": margin served")
-	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactLateLeftOut(..#SHIPBY, {}, snap), pLate, pPolicy_": late baskets left out")
+	set snap = ##class(MondayBrief.Test.FakeSnapshot).%New(), name = pPolicy_" by "_pShipBy
+	set sc = $classmethod("MondayBrief.SAM.Allocation", pPolicy, pShipBy, {}, snap)
+	do $$$AssertStatusOK(sc, name_" runs")
+	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactBaskets(pShipBy, {}, snap), pBaskets, name_": baskets served")
+	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactMargin(pShipBy, {}, snap), pMargin, name_": margin served")
+	do $$$AssertEquals(##class(MondayBrief.SAM.Allocation).ImpactLateLeftOut(pShipBy, {}, snap), pLate, name_": late baskets left out")
 }
 
 }
