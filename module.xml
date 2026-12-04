@@ -27,6 +27,7 @@
       <Invoke Class="MondayBrief.Setup.Objects" Method="CreateAll" Phase="Compile" When="Before" CheckStatus="true"/>
       <Resource Name="MondayBrief.PKG"/>
       <FileCopy Name="data/mondaybrief/" Target="${cspdir}mondaybrief/data/mondaybrief/"/>
+      <FileCopy Name="data/crunchco.sha256" Target="${cspdir}mondaybrief/data/crunchco.sha256"/>
       <FileCopy Name="data/weather/" Target="${cspdir}mondaybrief/data/weather/"/>
       <FileCopy Name="webgateway/brief/index.html" Target="${cspdir}mondaybrief/index.html"/>
       <Invoke Class="MondayBrief.Setup.Install" Method="RunIpm" Phase="Activate" When="After" CheckStatus="true">

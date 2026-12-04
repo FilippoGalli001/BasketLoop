@@ -3,8 +3,9 @@
 `crunchco/` holds the contest dataset from [isc-chlangle/sc-developer-contest-setup](https://github.com/isc-chlangle/sc-developer-contest-setup)
 (`dataset/`, pinned commit `90f15b90705043aab2cd79092db925acc3604a62`, MIT License, Copyright (c) 2026 InterSystems Corporation).
 The 17 CSV files (~4.5 MB) are kept out of git and out of the IPM package; they are fetched automatically during the
-Docker build (`scripts/fetch_dataset.sh`) or during an IPM install (`MondayBrief.Setup.Install.EnsureDataset`). To run
-the reference Python scripts locally, run `bash scripts/fetch_dataset.sh` once.
+Docker build (`scripts/fetch_dataset.sh`) or during an IPM install (`MondayBrief.Setup.Install.EnsureDataset`), and
+both check every file against `crunchco.sha256`. To run the reference Python scripts locally, run
+`bash scripts/fetch_dataset.sh` once.
 
 It is a snapshot of CrunchCo's data as of Friday, December 11, 2026, covering November 20, 2026 to January 31, 2027.
 It is loaded at install time by `MondayBrief.Setup.Install`: SCO's `DataLoader.LoadData` for every file except

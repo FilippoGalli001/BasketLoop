@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Fetch the official CrunchCo contest CSVs from a pinned commit of isc-chlangle/sc-developer-contest-setup.
-# Keeping the 4.5 MB CSVs out of this repository keeps git history and IPM packages small.
-# Idempotent: does nothing if BOM.csv and products.csv are already present in the target directory.
+# Fetch the official CrunchCo contest CSVs from a pinned commit of isc-chlangle/sc-developer-contest-setup, and check
+# every file against data/crunchco.sha256 (versioned). Keeping the 4.5 MB CSVs out of this repository keeps git history
+# and IPM packages small. If the files are already there, only checks them.
 set -euo pipefail
 
 COMMIT="90f15b90705043aab2cd79092db925acc3604a62"
 URL="https://github.com/isc-chlangle/sc-developer-contest-setup/archive/${COMMIT}.tar.gz"
 DEST="${1:-data/crunchco}"
+MANIFEST="$(cd "$(dirname "$0")/.." && pwd)/data/crunchco.sha256"
+
+check() {
+  if command -v sha256sum >/dev/null 2>&1; then (cd "$DEST" && sha256sum -c --quiet "$MANIFEST")
+  else (cd "$DEST" && shasum -a 256 -c --quiet "$MANIFEST"); fi
+}
+
+[ -f "$MANIFEST" ] || { echo "ERROR: $MANIFEST not found" >&2; exit 1; }
+FILES=$(wc -l < "$MANIFEST" | tr -d ' ')
 
 if [ -f "$DEST/products.csv" ] && [ -f "$DEST/BOM.csv" ]; then
-  echo "Dataset already present in $DEST ($(ls -1 "$DEST"/*.csv | wc -l) CSV files)"
+  check || { echo "ERROR: the CSVs in $DEST do not match $MANIFEST" >&2; exit 1; }
+  echo "Dataset already present in $DEST ($FILES files checked)"
   exit 0
 fi
 
@@ -28,12 +38,6 @@ else
 fi
 
 tar -xzf "$TMP/dataset.tar.gz" -C "$TMP"
-SRC="$TMP/sc-developer-contest-setup-${COMMIT}/dataset"
-cp "$SRC"/*.csv "$DEST"/
-
-COUNT="$(ls -1 "$DEST"/*.csv | wc -l)"
-if [ ! -f "$DEST/products.csv" ] || [ ! -f "$DEST/BOM.csv" ] || [ "$COUNT" -lt 17 ]; then
-  echo "ERROR: expected 17 CSV files including products.csv and BOM.csv, found $COUNT" >&2
-  exit 1
-fi
-echo "Dataset ready in $DEST ($COUNT CSV files)"
+cp "$TMP/sc-developer-contest-setup-${COMMIT}/dataset/"*.csv "$DEST"/
+check || { echo "ERROR: the downloaded CSVs do not match $MANIFEST" >&2; exit 1; }
+echo "Dataset ready in $DEST ($FILES files checked)"

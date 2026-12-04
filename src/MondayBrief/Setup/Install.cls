@@ -150,7 +150,8 @@ ClassMethod RunIpm(pBaseDir As %String) As %Status
 	quit sc
 }
 
-/// Download the CrunchCo CSVs from the pinned contest setup commit if pDataDir does not already hold them.
+/// Download the CrunchCo CSVs from the pinned contest setup commit if pDataDir does not already hold them, and check
+/// each one against crunchco.sha256 in the parent folder (data/crunchco.sha256, versioned).
 /// Uses Embedded Python so pure IPM installs work without shell helpers or committing the 4.5 MB CSVs.
 ClassMethod EnsureDataset(pDataDir As %String) As %Status
 {
@@ -170,24 +171,35 @@ ClassMethod EnsureDataset(pDataDir As %String) As %Status
 
 ClassMethod FetchDatasetPy(pDest As %String, pUrl As %String, pCommit As %String) As %Integer [ Language = python, Private ]
 {
-	import io, os, tarfile, urllib.request
+	import hashlib, io, os, tarfile, urllib.request
+	manifest = os.path.join(os.path.dirname(os.path.normpath(pDest)), "crunchco.sha256")
+	expected = {}
+	with open(manifest, encoding="ascii") as f:
+		for line in f:
+			if line.strip():
+				digest, name = line.split(None, 1)
+				expected[name.strip().lstrip("*")] = digest.lower()
 	os.makedirs(pDest, exist_ok=True)
 	req = urllib.request.Request(pUrl, headers={"User-Agent": "sco-monday-brief/1.0"})
 	with urllib.request.urlopen(req, timeout=120) as resp:
 		raw = resp.read()
 	prefix = f"sc-developer-contest-setup-{pCommit}/dataset/"
-	count = 0
+	written = set()
 	with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
 		for member in tf.getmembers():
-			if not member.isfile() or not member.name.startswith(prefix) or not member.name.endswith(".csv"):
+			name = os.path.basename(member.name)
+			if not member.isfile() or not member.name.startswith(prefix) or name not in expected:
 				continue
-			fname = os.path.basename(member.name)
-			with tf.extractfile(member) as src, open(os.path.join(pDest, fname), "wb") as dst:
-				dst.write(src.read())
-			count += 1
-	if count < 17 or not os.path.exists(os.path.join(pDest, "products.csv")) or not os.path.exists(os.path.join(pDest, "BOM.csv")):
-		raise RuntimeError(f"Expected 17 CrunchCo CSVs including products.csv and BOM.csv, extracted {count}")
-	return count
+			data = tf.extractfile(member).read()
+			if hashlib.sha256(data).hexdigest() != expected[name]:
+				raise RuntimeError(f"{name} does not match {manifest}")
+			with open(os.path.join(pDest, name), "wb") as dst:
+				dst.write(data)
+			written.add(name)
+	missing = sorted(set(expected) - written)
+	if missing:
+		raise RuntimeError(f"Missing from the download: {', '.join(missing)}")
+	return len(written)
 }
 
 /// Load the CrunchCo CSVs with SCO's own loader. Skipped if products are already there.

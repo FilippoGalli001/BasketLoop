@@ -10,8 +10,10 @@ RUN iris start IRIS \
  && iris session IRIS < ipm.script \
  && iris stop IRIS quietly
 
-# Fetch the official CrunchCo CSVs from a pinned commit (kept out of git and IPM to keep packages small).
+# Fetch the official CrunchCo CSVs from a pinned commit and check them against the versioned sha256 manifest
+# (kept out of git and IPM to keep packages small).
 COPY --chown=irisowner:irisowner scripts/fetch_dataset.sh scripts/fetch_dataset.sh
+COPY --chown=irisowner:irisowner data/crunchco.sha256 data/crunchco.sha256
 RUN bash scripts/fetch_dataset.sh /opt/irisbuild/data/crunchco
 
 COPY --chown=irisowner:irisowner src src
