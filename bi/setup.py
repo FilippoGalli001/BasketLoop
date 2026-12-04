@@ -176,7 +176,8 @@ def cards(db, coll, fields, table_ids):
     out["call"] = card(
         "Call first: trucks carrying a component short today",
         "Trucks not arrived that carry a component the orders due today are short of (Monday Brief engine). "
-        "callFirst = Yes: the nearest one, the truck of Sam's dock check-in issue.",
+        "callFirst = Yes: the nearest one, the truck of Sam's dock check-in issue. Empty when nothing is short today, "
+        "for example once Sam has confirmed the truck at the dock (Reset demo in the Brief brings Monday back).",
         "table",
         {"source-table": table_ids[cf],
          "fields": [F(fields, cf, n) for n in ("callFirst", "samDecision", "supplier", "truck", "eta",
@@ -195,7 +196,12 @@ def cards(db, coll, fields, table_ids):
         {"graph.dimensions": ["supplier", "lateness"], "graph.metrics": ["trucks"],
          "stackable.stack_type": "stacked", "graph.show_values": True, "graph.show_stack_values": "total",
          "graph.x_axis.title_text": "Supplier",
-         "graph.y_axis.title_text": "Late trucks"})
+         "graph.y_axis.title_text": "Late trucks",
+         # Lateness is ordered (expected late < past ETA < both): one hue, darker = worse; fixed per value, so a
+         # filter never repaints a group. Metabase applies the order only with its dimension named.
+         "series_settings": {k: {"color": c} for k, c in LATENESS},
+         "graph.series_order_dimension": "lateness",
+         "graph.series_order": [{"key": k, "name": k, "color": c, "enabled": True} for k, c in LATENESS]})
     out["record"] = card(
         "Supplier record: late against the promised and the requested date",
         "Delivered shipments of the dataset, per supplier: share that arrived after the date the supplier promised, "
@@ -207,9 +213,12 @@ def cards(db, coll, fields, table_ids):
                          ["aggregation-options", ["max", F(fields, sc, "pctLateVsRequested")],
                           {"name": "requested", "display-name": "% late vs requested date"}]],
          "breakout": [F(fields, sc, "supplier")]},
+        # One y-axis: with a filter Metabase split the two series on two scales (7.3 drawn above 38.2).
         {"graph.dimensions": ["supplier"], "graph.metrics": ["promised", "requested"],
-         "graph.x_axis.title_text": "Supplier", "graph.y_axis.title_text": "% late",
-         "graph.show_values": True})
+         "graph.x_axis.title_text": "Supplier", "graph.y_axis.title_text": "% of delivered shipments",
+         "graph.y_axis.auto_split": False, "graph.show_values": True,
+         "series_settings": {"promised": {"color": "#257de0"}, "requested": {"color": "#00b894"}},
+         "column_settings": {json.dumps(["name", m]): {"suffix": "%"} for m in ("promised", "requested")}})
     out["lines"] = card(
         "Late trucks and what they carry",
         "One row per line of a late truck (same definition as Late trucks by supplier). daysPastEta: days from the ETA "
@@ -224,12 +233,13 @@ def cards(db, coll, fields, table_ids):
 
 
 HEADER = (
-    "## Who to call this morning\n"
-    "Business date **Mon 14 Dec 2026, 07:30**; data snapshot **Fri 11 Dec 2026, 09:00**. Pick a supplier. "
-    "**Call first**: the trucks that carry a component short today, nearest first. **Late truck**: not arrived, and "
-    "*past its ETA* (ETA before the snapshot) or *expected late* (ETA after the date CrunchCo requested). "
-    "Hover a column name for its definition."
+    "**Mon 14 Dec 2026, 07:30** (data as of Fri 11 Dec, 09:00). Pick a supplier. **Call first**: trucks carrying a "
+    "component short today. **Late truck**: not arrived, *past its ETA* (before the snapshot) or *expected late* "
+    "(ETA after the requested date). Hover a column for its definition."
 )
+# Lateness groups, worst first: stacked from the baseline up and listed in this order in the legend (orange ramp,
+# darker = worse, validated as an ordinal ramp on white).
+LATENESS = (("Both", "#a33d0a"), ("Past ETA only", "#e8621c"), ("Expected late only", "#f7a072"))
 
 
 def dashboard(coll, dash, ids, fields):
@@ -239,9 +249,9 @@ def dashboard(coll, dash, ids, fields):
                             "a read-only user. Definitions: src/MondayBrief/Setup/BI.cls."}
     d = call("PUT", f"/api/dashboard/{dash}", about) if dash else call("POST", "/api/dashboard", about)
     view_of = {"call": "CallFirst", "late": "LateInbound", "record": "SupplierScorecard", "lines": "LateInbound"}
-    layout = {"call": (3, 0, 24, 5), "late": (8, 0, 12, 7), "record": (8, 12, 12, 7), "lines": (15, 0, 24, 9)}
+    layout = {"call": (2, 0, 24, 5), "late": (7, 0, 12, 7), "record": (7, 12, 12, 7), "lines": (14, 0, 24, 9)}
     dashcards = [{
-        "id": -1, "card_id": None, "row": 0, "col": 0, "size_x": 24, "size_y": 3, "parameter_mappings": [],
+        "id": -1, "card_id": None, "row": 0, "col": 0, "size_x": 24, "size_y": 2, "parameter_mappings": [],
         "visualization_settings": {"virtual_card": {"name": None, "display": "text", "visualization_settings": {},
                                                     "dataset_query": {}, "archived": False}, "text": HEADER},
     }]

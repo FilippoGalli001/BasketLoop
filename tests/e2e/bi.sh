@@ -47,6 +47,10 @@ ok "late truck lines" "$(pub "Late trucks and what" | json "len(d['rows'])")" 11
 # Bug seen on 4/12: the driver never set query parameters, so every filtered question failed (invalid-query).
 ok "filter Cocoa Ridge: call first, late trucks, record, lines" "$(for q in "Call first" "Late trucks by supplier" "Supplier record" "Late trucks and what"; do pub "$q" "Cocoa Ridge Chocolatiers" | json "len(d['rows'])"; done | tr -d '\r' | tr '\n' ' ')" "4 3 1 21 "
 ok "filter Cocoa Ridge: its late trucks" "$(pub "Late trucks by supplier" "Cocoa Ridge Chocolatiers" | json "sum(r[2] for r in d['rows'])")" 11
+# Bug seen on 4/12 (screenshot, two suppliers picked): Metabase split the record on two y-axes, 7.3 drawn above 38.2.
+viz() { curl -s "$M/api/public/dashboard/$UUID" | json "next(x['card']['visualization_settings'] for x in d['dashcards'] if x.get('card_id') and x['card']['name'].startswith('$1'))$2"; }
+ok "supplier record: one y-axis" "$(viz "Supplier record" ".get('graph.y_axis.auto_split')")" False
+ok "late trucks: worst first, darker = worse" "$(viz "Late trucks by supplier" "['graph.series_order']" | python -P -c "import sys, ast; print([(o['key'], o['color']) for o in ast.literal_eval(sys.stdin.read())])")" "[('Both', '#a33d0a'), ('Past ETA only', '#e8621c'), ('Expected late only', '#f7a072')]"
 # Bug seen on 4/12: TIMESTAMP matched the driver's "time" pattern first, so dates showed as a time of day.
 ok "ETA is a date and time" "$(pub "Late trucks and what" | json "d['types']['eta'], d['types']['requested']")" "type/DateTime type/DateTime"
 
