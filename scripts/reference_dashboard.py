@@ -62,3 +62,6 @@ d["onRequested"] = d.DeliveryDate <= d.RequestedDeliveryDate
 t = d.groupby("SupplierId")[["onCommitted", "onRequested"]].mean()
 print("supplier on time (vs committed, vs requested):", {k: (f"{r.onCommitted:.0%}", f"{r.onRequested:.0%}") for k, r in t.iterrows()},
       f"all {d.onCommitted.mean():.0%} / {d.onRequested.mean():.0%}")
+late = int((~d.onCommitted).sum())
+print(f"supplier late deliveries vs committed (KPI SupplierLateVsCommitted): {late} of {len(d)} delivered, "
+      f"{100 * late / len(d):.1f}%")

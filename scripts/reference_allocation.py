@@ -26,18 +26,25 @@ NOW = pd.Timestamp("2026-12-14 07:30:00")
 MIN_SHELF = pd.Timedelta(days=21)
 
 
+def prices(data):
+    """Unit purchase cost of each component, list price and margin of each basket."""
+    pol, sol, bom = (pd.read_csv(f"{data}/{n}") for n in ("purchaseOrderLines.csv", "salesOrderLines.csv", "BOM.csv"))
+    cost = (pol.Value / pol.Quantity).groupby(pol.ProductId).first()
+    price = (sol.Value / sol.Quantity).groupby(sol.ProductId).max()
+    margin = price - (bom.Quantity * bom.ItemId.map(cost)).groupby(bom.ProductId).sum()
+    return cost, price, margin
+
+
 def scope(data, ship_by):
     """Lines in scope (oldest first, one column of units per scarce component), shippable units and total need of
     each scarce component."""
     def read(name):
         return pd.read_csv(f"{data}/{name}")
 
-    inv, pol, bom = read("productInventory.csv"), read("purchaseOrderLines.csv"), read("BOM.csv")
+    inv, bom = read("productInventory.csv"), read("BOM.csv")
     so, sol, ssl = read("salesOrders.csv"), read("salesOrderLines.csv"), read("salesShipmentLines.csv")
 
-    cost = (pol.Value / pol.Quantity).groupby(pol.ProductId).first()
-    price = (sol.Value / sol.Quantity).groupby(sol.ProductId).max()
-    margin = price - (bom.Quantity * bom.ItemId.map(cost)).groupby(bom.ProductId).sum()
+    cost, price, margin = prices(data)
 
     inv["exp"] = pd.to_datetime(inv.ExpirationDate)
     stock = inv[(inv.exp - NOW > MIN_SHELF) & (inv.Quantity > 0)].groupby("ProductId").Quantity.sum()
@@ -105,6 +112,10 @@ def impact(lines, served):
 if __name__ == "__main__":
     data = sys.argv[1] if len(sys.argv) > 1 else "data/crunchco"
     ship_by = sys.argv[2] if len(sys.argv) > 2 else "2026-12-24"
+    cost, price, margin = prices(data)
+    print(f"unit purchase cost of the {len(cost)} components: ${cost.min():.2f} to ${cost.max():.2f}; list price of the "
+          f"{len(price)} baskets: ${price.min():.2f} to ${price.max():.2f}")
+    print("margin per basket:", {p: round(float(m), 2) for p, m in margin.sort_values().items()})
     lines, avail, need = scope(data, ship_by)
     print(f"clock {NOW}, ship by {ship_by}: {len(lines)} lines in scope, scarce {avail}, need {need}")
     for name, policy in POLICIES.items():
