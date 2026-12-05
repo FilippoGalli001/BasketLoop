@@ -4,6 +4,8 @@
 /// - Every call: start the Scenario Analysis of the shortage issues that have no analysis yet (SCO's master task
 ///   creates KPI issues too, but a KPI cannot name a scenario template, see MondayBrief.Risk.Engine), and close the
 ///   Workflow tasks of issues that closed as noLongerValid.
+/// - Every call: if an Open risk has its issue closed as noLongerValid (a KPI update read the risk cube while a refresh
+///   rebuilt it, see MondayBrief.Risk.Engine), refresh: the risk gets a new episode and its issue comes back.
 Class MondayBrief.Risk.Service Extends Ens.BusinessService
 {
 
@@ -33,6 +35,11 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 		$$$LOGINFO("Risk engine refresh at start: "_$system.Status.GetErrorText(sc))
 		set sc = ##class(SC.Core.Tasks.AnalyzeAllNewIssues).%New().OnTask()
 		$$$LOGINFO("Analysis of new issues at start: "_$system.Status.GetErrorText(sc))
+	}
+	if ##class(MondayBrief.Risk.Engine).WronglyClosed(.uids) {
+		set sc = ##class(MondayBrief.Risk.Engine).Refresh(1), list = "", uid = ""
+		for { set uid = $order(uids(uid)) quit:uid=""  set list = list_$select(list="":"", 1:", ")_uid }
+		$$$LOGWARNING("Open risks with their issue closed as noLongerValid ("_list_"): refresh for a new episode: "_$system.Status.GetErrorText(sc))
 	}
 	set sc = ##class(MondayBrief.Risk.Engine).StartShortageAnalyses()
 	if 'sc { $$$LOGERROR("Shortage analyses: "_$system.Status.GetErrorText(sc)) }

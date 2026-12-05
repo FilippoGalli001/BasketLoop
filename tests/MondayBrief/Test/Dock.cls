@@ -167,6 +167,50 @@ Method TestSameEpisodeWithoutClosedIssue()
 	do $$$AssertNotTrue($isobject(##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", "DOCK-PART001~2")), "No new episode")
 }
 
+/// Seen on 5/12 at container start: SCO closed the shortage issue as noLongerValid while the risk stayed Open (a KPI
+/// update read the risk cube during a rebuild). The risk service sees it, and the next computation opens a new episode,
+/// so the issue comes back.
+Method TestNewEpisodeAfterWrongClose()
+{
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Monday risks")
+	set key = ##class(MondayBrief.Risk.Engine).ShortageUid("PART001"), before = ##class(MondayBrief.Risk.Engine).Current(key, .n)
+	do $$$AssertEquals(before.status, "Open", "Shortage open")
+	do $$$AssertStatusOK(..ClosedIssue(before.uid, "noLongerValid"), "Its issue closed as noLongerValid")
+	do ##class(MondayBrief.Risk.Engine).WronglyClosed(.uids)
+	do $$$AssertTrue($data(uids(before.uid)), "Seen by the risk service")
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Risks again")
+	set after = ##class(MondayBrief.Risk.Engine).Current(key, .m)
+	do $$$AssertEquals(m, n + 1, "A new episode")
+	do $$$AssertEquals(after.status, "Open", "Open")
+	do $$$AssertEquals(..Risk(before.uid).status, "Resolved", "The old episode is resolved")
+	do ##class(MondayBrief.Risk.Engine).WronglyClosed(.uids)
+	do $$$AssertNotTrue($data(uids(before.uid)), "Nothing left to repair")
+}
+
+/// Sam's decision closes the issue as bpl: a risk that stays Open after it keeps its episode (no repeated issue).
+Method TestSameEpisodeAfterDecision()
+{
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Monday risks")
+	set key = ##class(MondayBrief.Risk.Engine).ShortageUid("PART001"), before = ##class(MondayBrief.Risk.Engine).Current(key, .n)
+	do $$$AssertStatusOK(..ClosedIssue(before.uid, "bpl"), "Its issue closed by Sam's decision")
+	do ##class(MondayBrief.Risk.Engine).WronglyClosed(.uids)
+	do $$$AssertNotTrue($data(uids(before.uid)), "Not a wrong close")
+	do $$$AssertStatusOK(##class(MondayBrief.Risk.Engine).ComputeRisks(##class(MondayBrief.Clock).Now()), "Risks again")
+	set after = ##class(MondayBrief.Risk.Engine).Current(key, .m)
+	do $$$AssertEquals(m, n, "Same episode")
+	do $$$AssertEquals(after.status, "Open", "Still open")
+}
+
+/// A closed SCO issue of a KPI on a risk record.
+ClassMethod ClosedIssue(pRiskUid As %String, pResolution As %String) As %Status [ Private ]
+{
+	set issue = ##class(SC.Data.Issue).%New()
+	set issue.uid = "TEST-ISSUE-"_pResolution, issue.description = "test", issue.triggerType = "KPI", issue.triggerObjectId = "ShortageToday"
+	set issue.impactedObjectType = "RiskItem", issue.impactedObjectId = pRiskUid, issue.status = "closed", issue.severity = 1
+	set issue.resolutionType = pResolution
+	quit issue.%Save()
+}
+
 Method Risk(pUid As %String) As SC.Data.RiskItem [ Private ]
 {
 	set risk = ##class(MondayBrief.Reservations).OpenByUid("SC.Data.RiskItem", pUid)

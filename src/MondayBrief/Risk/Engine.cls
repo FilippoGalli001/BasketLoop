@@ -14,11 +14,17 @@
 /// Episodes: once the issue of a record is closed, SCO never raises another issue for that record (sco-bug-reports
 /// #9). A risk that opens again after its issue was closed therefore gets a new record, an episode: the first one has
 /// the risk's key as uid (DOCK-PART001), the next ones DOCK-PART001~2, ~3. See Episode().
+/// A refresh rebuilds the risk cube from empty: an issue update that reads it meanwhile closes open issues as
+/// noLongerValid. Refreshes are therefore serialized (lock), and an open risk whose issue was closed that way (SCO's
+/// master task can still hit a rebuild) gets a new episode at the next refresh (Episode, WronglyClosed).
 Class MondayBrief.Risk.Engine
 {
 
 /// Our cubes, rebuilt on every refresh (cubes on custom objects do not support %SynchronizeCube).
 Parameter CUBES = "MBInventoryCube,MBHumidityCube,MBRiskCube";
+
+/// Seconds a refresh waits for the one running in another process (a refresh takes about 2 s).
+Parameter LOCKTIMEOUT = 60;
 
 /// KPIs whose issues are updated after a refresh.
 Parameter KPIS = "LotsAtRiskToday,ShortageToday,DockCheckInToday,HumidityRiskNext72h";
@@ -35,8 +41,12 @@ Parameter SHORTAGEPROCESS = "MondayBriefComponentShortage";
 Parameter SHORTAGETEMPLATE = "MBScarceComponents";
 
 /// Recompute every risk, rebuild our cubes and (pIssues=1) update the KPI issues and start the shortage analyses.
+/// One refresh at a time: seen on 5/12 at container start, the weather service and the risk service refreshed together,
+/// one updated the issues while the other rebuilt the risk cube, and SCO closed the shortage issue as noLongerValid.
 ClassMethod Refresh(pIssues As %Boolean = 1) As %Status
 {
+	lock +^MondayBrief.RiskRefresh:..#LOCKTIMEOUT
+	quit:'$test $$$ERROR($$$GeneralError, "Risk refresh: another refresh still running after "_..#LOCKTIMEOUT_" s")
 	set sc = $$$OK
 	try {
 		$$$ThrowOnError(..ComputeRisks(##class(MondayBrief.Clock).Now()))
@@ -49,6 +59,8 @@ ClassMethod Refresh(pIssues As %Boolean = 1) As %Status
 	} catch ex {
 		set sc = ex.AsStatus()
 	}
+	// Immediate unlock: a caller inside a transaction (the unit tests) must not hold the lock until it commits.
+	lock -^MondayBrief.RiskRefresh#"I"
 	quit sc
 }
 
@@ -188,7 +200,9 @@ ClassMethod HumidityRisks(pNow As %String, ByRef found) As %Status
 
 /// The record to write for a risk key. pOpen: the risk is open now. A new episode when the risk opens again (the current
 /// episode is not Open) and the current episode's issue is closed; otherwise the current episode (or the first one).
-/// A risk that stays Open after a decision keeps its episode: no repeated issue for the same decision.
+/// A risk that stays Open after a decision keeps its episode: no repeated issue for the same decision (Sam's decision
+/// closes the issue as bpl). An Open risk whose issue SCO closed as noLongerValid gets a new episode: the issue KPIs
+/// count only Open risks, so that closing came from a KPI update that read the risk cube during a rebuild.
 ClassMethod Episode(pKey As %String, pOpen As %Boolean) As SC.Data.RiskItem
 {
 	set current = ..Current(pKey, .n)
@@ -197,10 +211,25 @@ ClassMethod Episode(pKey As %String, pOpen As %Boolean) As SC.Data.RiskItem
 		quit risk
 	}
 	quit:'pOpen current
-	quit:current.status="Open" current
-	quit:'..IssueClosed(current.uid) current
+	if current.status = "Open" {
+		quit:'..IssueClosed(current.uid, "noLongerValid") current
+	} else {
+		quit:'..IssueClosed(current.uid) current
+	}
 	set risk = ##class(SC.Data.RiskItem).%New(), risk.uid = pKey_"~"_(n + 1)
 	quit risk
+}
+
+/// Open risks whose SCO issue was closed as noLongerValid (see Episode); pUids(uid) = "". The next refresh gives each a
+/// new episode, so its issue comes back. The risk service checks this every few seconds.
+ClassMethod WronglyClosed(Output pUids) As %Integer
+{
+	kill pUids
+	set n = 0
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT r.uid FROM SC_Data.RiskItem r WHERE r.status = 'Open' AND EXISTS "_
+		"(SELECT 1 FROM SC_Data.Issue i WHERE i.impactedObjectId = r.uid AND i.status = 'closed' AND i.resolutionType = 'noLongerValid')")
+	while rs.%Next() { set pUids(rs.uid) = "", n = n + 1 }
+	quit n
 }
 
 /// The latest episode of a risk key, "" if there is none. pEpisode = its number (1 for the key itself).
@@ -215,10 +244,15 @@ ClassMethod Current(pKey As %String, Output pEpisode As %Integer) As SC.Data.Ris
 	quit $select(best="":"", 1:##class(SC.Data.RiskItem).%OpenId(best))
 }
 
-/// True if a closed SCO issue points at this risk record.
-ClassMethod IssueClosed(pUid As %String) As %Boolean
+/// True if a closed SCO issue points at this risk record (with pResolution: closed with that resolutionType).
+ClassMethod IssueClosed(pUid As %String, pResolution As %String = "") As %Boolean
 {
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE impactedObjectId = ? AND status = 'closed'", pUid)
+	set sql = "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE impactedObjectId = ? AND status = 'closed'"
+	if pResolution = "" {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, sql, pUid)
+	} else {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, sql_" AND resolutionType = ?", pUid, pResolution)
+	}
 	quit:'rs.%Next() 0
 	quit rs.n > 0
 }
