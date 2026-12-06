@@ -1,5 +1,5 @@
 /// Checks on the setup definitions that SCO accepts but that fail later without an error.
-Class MondayBrief.Test.Setup Extends %UnitTest.TestCase
+Class MondayBrief.Test.Setup Extends MondayBrief.Test.Case
 {
 
 /// SCO copies a KPI description into each of its issues (SC.Data.Issue.description, MAXLEN 128): with a longer one
@@ -23,6 +23,23 @@ Method TestIssueKpisExist()
 		set name = $piece(kpis, ",", i)
 		do $$$AssertTrue($isobject(##class(SC.Core.API.KPI.KpiApiImpl).GetKpiDefinitionByName(name)), "KPI "_name_" exists")
 	}
+}
+
+/// While a test class runs, another process (a service of the Production) sees the tests running and skips its refresh
+/// (seen on 6/12: a refresh during a test turned the test's rows into a real new episode).
+Method TestServicesSeeTestsRunning()
+{
+	kill ^IRIS.Temp.MondayBrief("testsRunning")
+	job ##class(MondayBrief.Test.Setup).ProbeTestsRunning()
+	for i=1:1:50 { quit:$data(^IRIS.Temp.MondayBrief("testsRunning"))  hang 0.1 }
+	do $$$AssertEquals($get(^IRIS.Temp.MondayBrief("testsRunning")), 1, "Another process sees the tests running")
+	kill ^IRIS.Temp.MondayBrief("testsRunning")
+}
+
+/// Run as a separate process by TestServicesSeeTestsRunning (^IRIS.Temp is not journaled: no transaction to undo it).
+ClassMethod ProbeTestsRunning()
+{
+	set ^IRIS.Temp.MondayBrief("testsRunning") = ##class(MondayBrief.Risk.Engine).TestsRunning()
 }
 
 /// Calling Install.Workflow() twice must succeed (idempotent: caught during IPM re-activation on 4/12).

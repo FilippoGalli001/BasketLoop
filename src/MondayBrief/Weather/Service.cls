@@ -18,6 +18,8 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 {
 	// Idle during the Docker build (see MondayBrief.Risk.Service).
 	quit:##class(%File).Exists(##class(MondayBrief.Risk.Service).#BUILDMARKER) $$$OK
+	// Idle while the unit tests run (see MondayBrief.Risk.Engine.TestsRunning); the readings of the install stay.
+	quit:##class(MondayBrief.Risk.Engine).TestsRunning() $$$OK
 	set request = ##class(MondayBrief.Msg.WeatherRequest).%New()
 	set request.mode = ..Mode
 	set sc = ..SendRequestSync(..#OPERATION, request, .response), why = ""

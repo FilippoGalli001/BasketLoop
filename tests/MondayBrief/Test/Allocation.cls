@@ -2,7 +2,7 @@
 /// (Monday 14 Dec 2026 07:30), ship by 24 Dec and ship by today. Expected numbers come from an independent pandas/scipy
 /// computation on the CSV files, same perimeter and tie-break (scripts/reference_allocation.py; the ship-by-today
 /// numbers are also in the README table "Measured", scripts/measure.py).
-Class MondayBrief.Test.Allocation Extends %UnitTest.TestCase
+Class MondayBrief.Test.Allocation Extends MondayBrief.Test.Case
 {
 
 Parameter SHIPBY = "2026-12-24";

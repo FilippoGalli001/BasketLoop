@@ -1,7 +1,7 @@
 /// Shortage of today, dock check-in and the two flows of Sam's decisions, on the CrunchCo data at the default business
 /// clock (Monday 14 Dec 2026 07:30). Expected numbers: scripts/reference_dock.py and scripts/reference_allocation.py.
 /// Every test runs in a transaction that is rolled back, so the data stays as installed.
-Class MondayBrief.Test.Dock Extends %UnitTest.TestCase
+Class MondayBrief.Test.Dock Extends MondayBrief.Test.Case
 {
 
 /// Nearest overdue truck with candy canes (PART001): SUP-0003, 440 candy canes, 370 PART002, 60 PART015, ETA 8 Dec.

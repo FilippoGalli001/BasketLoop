@@ -1,7 +1,7 @@
 /// Reservations and the lot-at-risk decision on the CrunchCo data at the default business clock (Monday 14 Dec 2026
 /// 07:30). Expected numbers: scripts/reference_lot_at_risk.py and scripts/reference_allocation.py.
 /// Every test runs in a transaction that is rolled back, so the data stays as installed.
-Class MondayBrief.Test.Reservations Extends %UnitTest.TestCase
+Class MondayBrief.Test.Reservations Extends MondayBrief.Test.Case
 {
 
 /// The PART004 lot of 93 units that leaves the 21-day window at 16:46 on Monday.

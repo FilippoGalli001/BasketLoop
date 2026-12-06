@@ -1,6 +1,6 @@
 /// Task 2, the next-expiring lot, and the pick list, on the CrunchCo data at the default business clock (Monday 14 Dec
 /// 2026 07:30). Expected numbers: scripts/reference_next_lot.py. Every test runs in a transaction that is rolled back.
-Class MondayBrief.Test.Lots Extends %UnitTest.TestCase
+Class MondayBrief.Test.Lots Extends MondayBrief.Test.Case
 {
 
 /// The PART004 lot of 93 units that leaves the 21-day window at 16:46 on Monday.

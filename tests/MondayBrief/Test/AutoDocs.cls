@@ -1,7 +1,7 @@
 /// Tests for MondayBrief.Rest.AutoDocs and AutoDocsProjection (Community Opportunity idea DPI-I-767: interactive /docs
 /// for %CSP.REST web applications). Spec-first (MondayBrief.API.disp), legacy UrlMap (the spec IRIS generates), and the
 /// projection that creates and removes /docs when a REST class compiles or is deleted.
-Class MondayBrief.Test.AutoDocs Extends %UnitTest.TestCase
+Class MondayBrief.Test.AutoDocs Extends MondayBrief.Test.Case
 {
 
 Parameter LEGACYAPP = "/api/mbtest-legacy";
@@ -112,7 +112,7 @@ Method OnAfterAllTests() As %Status
 {
 	do ..DeleteApp(..#LEGACYAPP), ..DeleteApp(..#TMPAPP)
 	do:##class(%Dictionary.ClassDefinition).%ExistsId(..#TMPCLASS) $system.OBJ.Delete(..#TMPCLASS, "")
-	quit $$$OK
+	quit ##super()
 }
 
 ClassMethod CreateApp(pUrl As %String, pDispatch As %String) As %Status

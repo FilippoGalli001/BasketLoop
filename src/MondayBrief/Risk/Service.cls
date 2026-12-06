@@ -29,6 +29,8 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 	// Idle during the Docker build (the Dockerfile creates this file for the install step only): no issue may be
 	// created in the image. An environment variable does not work: IRIS does not pass it to its jobs (28/11).
 	quit:##class(%File).Exists(..#BUILDMARKER) $$$OK
+	// Idle while the unit tests run on the live data: a refresh would read their uncommitted rows (6/12).
+	quit:##class(MondayBrief.Risk.Engine).TestsRunning() $$$OK
 	if '..Started {
 		set ..Started = 1
 		set sc = ##class(MondayBrief.Risk.Engine).Refresh(1)

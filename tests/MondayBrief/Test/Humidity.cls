@@ -1,6 +1,6 @@
 /// Task 3, humidity in the storage zones, on the recorded week replayed from the business date (Monday 14 Dec 2026
 /// 07:30). Expected numbers: scripts/reference_humidity.py. Every test runs in a transaction that is rolled back.
-Class MondayBrief.Test.Humidity Extends %UnitTest.TestCase
+Class MondayBrief.Test.Humidity Extends MondayBrief.Test.Case
 {
 
 Parameter DOORS = "ZONE-DOORS";

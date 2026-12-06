@@ -220,6 +220,17 @@ ClassMethod Episode(pKey As %String, pOpen As %Boolean) As SC.Data.RiskItem
 	quit risk
 }
 
+/// True while Monday Brief unit tests run (each test class holds ^MondayBrief.Testing, see MondayBrief.Test.Case). The
+/// tests work on the live data in transactions that are rolled back, and SQL reads see uncommitted rows: a refresh
+/// during a test would turn the test's rows into real risks and issues (seen on 6/12). The services skip their run.
+ClassMethod TestsRunning() As %Boolean
+{
+	lock +^MondayBrief.Testing:0
+	quit:'$test 1
+	lock -^MondayBrief.Testing#"I"
+	quit 0
+}
+
 /// Open risks whose SCO issue was closed as noLongerValid (see Episode); pUids(uid) = "". The next refresh gives each a
 /// new episode, so its issue comes back. The risk service checks this every few seconds.
 ClassMethod WronglyClosed(Output pUids) As %Integer

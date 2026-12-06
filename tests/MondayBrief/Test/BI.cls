@@ -1,7 +1,7 @@
 /// External BI: the SQL views MondayBrief_BI.* behind the Metabase dashboard "Inbound: who to call", and the read-only
 /// user that reads them. Expected numbers: scripts/reference_bi.py (and scripts/reference_dock.py for the shortage of
 /// today). Every test runs in a transaction that is rolled back, so the data stays as installed.
-Class MondayBrief.Test.BI Extends %UnitTest.TestCase
+Class MondayBrief.Test.BI Extends MondayBrief.Test.Case
 {
 
 /// Nearest overdue truck with candy canes (PART001), Cocoa Ridge (SUP-0003), ETA Tue 8 Dec 09:00.

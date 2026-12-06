@@ -1,7 +1,7 @@
 /// Task 4, the IRIS BI dashboard: runs the MDX of every pivot of MondayBrief/Warehouse and the dashboard KPIs, on the
 /// data as installed (business clock Monday 14 Dec 2026 07:30). Expected numbers: scripts/reference_dashboard.py and
 /// scripts/reference_humidity.py. Read only.
-Class MondayBrief.Test.Dashboard Extends %UnitTest.TestCase
+Class MondayBrief.Test.Dashboard Extends MondayBrief.Test.Case
 {
 
 Method TestDashboardExists()
