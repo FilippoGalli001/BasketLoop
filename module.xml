@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache" version="25">
-  <Document name="sco-monday-brief.ZPM">
+  <Document name="basketloop.ZPM">
     <Module>
-      <Name>sco-monday-brief</Name>
+      <Name>basketloop</Name>
       <Version>1.0.0</Version>
-      <Description>Monday Brief: BOM-centric holiday warehouse orchestration on InterSystems Supply Chain Orchestrator 2026.1</Description>
+      <Description>BasketLoop: BOM-centric holiday warehouse orchestration on InterSystems Supply Chain Orchestrator 2026.1</Description>
       <Keywords>supply-chain,sco,deepsee,bi,rest,openapi,scenario-analysis,workflow,embedded-python</Keywords>
       <Author>
         <Person>Filippo Galli</Person>
@@ -21,19 +21,19 @@
       </Dependencies>
       <!-- Compile Objects and create the custom SC.Data.* classes before IPM compiles the cubes that depend on them. -->
       <Invoke Class="%SYSTEM.OBJ" Method="Compile" Phase="Compile" When="Before" CheckStatus="true">
-        <Arg>MondayBrief.Setup.Objects</Arg>
+        <Arg>BasketLoop.Setup.Objects</Arg>
         <Arg>ck</Arg>
       </Invoke>
-      <Invoke Class="MondayBrief.Setup.Objects" Method="CreateAll" Phase="Compile" When="Before" CheckStatus="true"/>
-      <Resource Name="MondayBrief.PKG"/>
-      <FileCopy Name="data/mondaybrief/" Target="${cspdir}mondaybrief/data/mondaybrief/"/>
-      <FileCopy Name="data/crunchco.sha256" Target="${cspdir}mondaybrief/data/crunchco.sha256"/>
-      <FileCopy Name="data/weather/" Target="${cspdir}mondaybrief/data/weather/"/>
-      <FileCopy Name="webgateway/brief/index.html" Target="${cspdir}mondaybrief/index.html"/>
-      <Invoke Class="MondayBrief.Setup.Install" Method="RunIpm" Phase="Activate" When="After" CheckStatus="true">
-        <Arg>${cspdir}mondaybrief/</Arg>
+      <Invoke Class="BasketLoop.Setup.Objects" Method="CreateAll" Phase="Compile" When="Before" CheckStatus="true"/>
+      <Resource Name="BasketLoop.PKG"/>
+      <FileCopy Name="data/basketloop/" Target="${cspdir}basketloop/data/basketloop/"/>
+      <FileCopy Name="data/crunchco.sha256" Target="${cspdir}basketloop/data/crunchco.sha256"/>
+      <FileCopy Name="data/weather/" Target="${cspdir}basketloop/data/weather/"/>
+      <FileCopy Name="webgateway/brief/index.html" Target="${cspdir}basketloop/index.html"/>
+      <Invoke Class="BasketLoop.Setup.Install" Method="RunIpm" Phase="Activate" When="After" CheckStatus="true">
+        <Arg>${cspdir}basketloop/</Arg>
       </Invoke>
-      <UnitTest Name="/tests" Package="MondayBrief.Test" Phase="test"/>
+      <UnitTest Name="/tests" Package="BasketLoop.Test" Phase="test"/>
     </Module>
   </Document>
 </Export>

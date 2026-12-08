@@ -1,4 +1,4 @@
-"""Independent reference for the "lot at risk" decision (MondayBrief.Risk.Engine and MondayBrief.Reservations).
+"""Independent reference for the "lot at risk" decision (BasketLoop.Risk.Engine and BasketLoop.Reservations).
 
 Definitions (same as the ObjectScript code):
 - business clock Monday 2026-12-14 07:30; next pick one day later; a lot is shippable if it expires more than 21 days

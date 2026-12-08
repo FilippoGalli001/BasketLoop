@@ -3,10 +3,10 @@
 # the dashboard "Inbound: who to call" built by bi-setup, read through its public link as a visitor would, and the
 # read-only user bi. Run from the repository root after "docker compose build". Expected numbers: scripts/reference_bi.py.
 set -u
-P=$(grep MB_WEB_PORT .env | cut -d= -f2)
+P=$(grep BL_WEB_PORT .env | cut -d= -f2)
 MBP=$(grep '^MB_BI_PORT=' .env 2>/dev/null | cut -d= -f2); MBP=${MBP:-3030}; M="http://localhost:$MBP"
-ADMIN=$(grep '^MB_ADMIN_EMAIL=' .env 2>/dev/null | cut -d= -f2); ADMIN=${ADMIN:-admin@mondaybrief.local}
-PASS=$(grep '^MB_ADMIN_PASSWORD=' .env 2>/dev/null | cut -d= -f2); PASS=${PASS:-MondayBrief-BI-2026}
+ADMIN=$(grep '^MB_ADMIN_EMAIL=' .env 2>/dev/null | cut -d= -f2); ADMIN=${ADMIN:-admin@basketloop.local}
+PASS=$(grep '^MB_ADMIN_PASSWORD=' .env 2>/dev/null | cut -d= -f2); PASS=${PASS:-BasketLoop-BI-2026}
 FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 json() { python -P -c "import sys, json; d = json.load(sys.stdin); print($1)"; }
@@ -25,16 +25,16 @@ r = get(f"/api/public/dashboard/{uuid}/dashcard/{dc['id']}/card/{dc['card_id']}{
 print(json.dumps({"types": {c["name"]: c["base_type"] for c in r["data"]["cols"]}, "rows": r["data"]["rows"]}))
 PY
 }
-setup() { docker compose --profile bi up bi-setup > /dev/null 2>&1; docker inspect -f '{{.State.ExitCode}}' sco-monday-brief-bi-setup; }
+setup() { docker compose --profile bi up bi-setup > /dev/null 2>&1; docker inspect -f '{{.State.ExitCode}}' basketloop-bi-setup; }
 link() { curl -s "http://localhost:$P/brief/bi.json" | json "d['path']"; }
 
 # A new Metabase each time (its volume removed): the second bi-setup run below covers the existing one.
-docker compose --profile bi rm -sf metabase bi-setup > /dev/null 2>&1; docker volume rm -f sco-monday-brief_metabase-data > /dev/null
+docker compose --profile bi rm -sf metabase bi-setup > /dev/null 2>&1; docker volume rm -f basketloop_metabase-data > /dev/null
 docker compose --profile bi up -d --build metabase > /dev/null 2>&1
-for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' sco-monday-brief-metabase 2>/dev/null)" = healthy ] && break; sleep 5; done
-ok "metabase healthy" "$(docker inspect -f '{{.State.Health.Status}}' sco-monday-brief-metabase)" healthy
+for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' basketloop-metabase 2>/dev/null)" = healthy ] && break; sleep 5; done
+ok "metabase healthy" "$(docker inspect -f '{{.State.Health.Status}}' basketloop-metabase)" healthy
 # Bug seen on 4/12: ADD wrote the jar with mode 600 and the metabase user could not read it ("not a valid engine").
-ok "IRIS driver loaded (jar readable by the metabase user)" "$(docker logs sco-monday-brief-metabase 2>&1 | grep -q 'Registered driver :iris-jdbc' && echo yes || echo no)" yes
+ok "IRIS driver loaded (jar readable by the metabase user)" "$(docker logs basketloop-metabase 2>&1 | grep -q 'Registered driver :iris-jdbc' && echo yes || echo no)" yes
 ok "bi-setup exit code" "$(setup)" 0
 ok "link written for the Brief page" "$(link | cut -c1-18)" "/public/dashboard/"
 UUID=$(link | cut -d/ -f4)
@@ -57,14 +57,14 @@ ok "ETA is a date and time" "$(pub "Late trucks and what" | json "d['types']['et
 S=$(curl -s -H Content-Type:application/json -d "{\"username\":\"$ADMIN\",\"password\":\"$PASS\"}" "$M/api/session" | json "d['id']")
 DB=$(curl -s -H "X-Metabase-Session: $S" "$M/api/database" | json "next(x['id'] for x in d['data'] if x['engine'] == 'iris-jdbc')")
 native() { curl -s -H "X-Metabase-Session: $S" -H Content-Type:application/json -d "{\"database\":$DB,\"type\":\"native\",\"native\":{\"query\":\"$1\"}}" "$M/api/dataset"; }
-ok "user bi reads a view" "$(native "SELECT COUNT(DISTINCT shipmentId) FROM MondayBrief_BI.LateInbound" | json "d['data']['rows'][0][0]")" 64
+ok "user bi reads a view" "$(native "SELECT COUNT(DISTINCT shipmentId) FROM BasketLoop_BI.LateInbound" | json "d['data']['rows'][0][0]")" 64
 ok "user bi cannot read a base table" "$(native "SELECT COUNT(*) FROM SC_Data.Supplier" | json "d['status'], 'Privilege violation' in (d.get('error') or '')")" "failed True"
 ok "Metabase sees only the three views" "$(curl -s -H "X-Metabase-Session: $S" "$M/api/database/$DB/metadata" | json "sorted(t['name'] for t in d['tables'])")" "['CallFirst', 'LateInbound', 'SupplierScorecard']"
 
 ok "bi-setup again: exit code" "$(setup)" 0
 ok "bi-setup again: same public link" "$(link | cut -d/ -f4)" "$UUID"
-C=$(curl -s -H "X-Metabase-Session: $S" "$M/api/collection" | json "next(c['id'] for c in d if c.get('name') == 'Monday Brief')")
+C=$(curl -s -H "X-Metabase-Session: $S" "$M/api/collection" | json "next(c['id'] for c in d if c.get('name') == 'BasketLoop')")
 ok "bi-setup again: no duplicates" "$(curl -s -H "X-Metabase-Session: $S" "$M/api/collection/$C/items" | json "sorted(x['model'] for x in d['data'])")" "['card', 'card', 'card', 'card', 'dashboard']"
-ok "no sample content" "$(curl -s -H "X-Metabase-Session: $S" "$M/api/collection" | json "sorted(c['name'] for c in d if not c.get('personal_owner_id') and c.get('id') != 'root')")" "['Monday Brief']"
+ok "no sample content" "$(curl -s -H "X-Metabase-Session: $S" "$M/api/collection" | json "sorted(c['name'] for c in d if not c.get('personal_owner_id') and c.get('id') != 'root')")" "['BasketLoop']"
 
 [ $FAIL = 0 ] && echo "BI E2E PASSED" || { echo "BI E2E FAILED"; exit 1; }

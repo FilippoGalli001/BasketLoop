@@ -18,6 +18,8 @@ webgateway/durable/*
 !webgateway/durable/.gitkeep
 # Link to the Metabase dashboard, written by bi-setup (compose profile "bi").
 webgateway/brief/bi.json
+# Demo user account shown on the page (online demo only), written by scripts/demo_user.sh.
+webgateway/brief/demo.json
 data/crunchco/*.csv
 *.log
 

@@ -1,9 +1,9 @@
-"""Build the Metabase dashboard "Inbound: who to call" on the MondayBrief_BI views (compose service bi-setup).
+"""Build the Metabase dashboard "Inbound: who to call" on the BasketLoop_BI views (compose service bi-setup).
 
 Runs once after Metabase is healthy, and can run again: it creates the admin on a new Metabase, connects to IRIS as the
-read-only user "bi", syncs the views, recreates the four questions and the dashboard in the collection "Monday Brief",
+read-only user "bi", syncs the views, recreates the four questions and the dashboard in the collection "BasketLoop",
 makes the dashboard public and writes its link to /brief/bi.json for the Brief page. Python standard library only.
-Every number comes from the views; their definitions are in src/MondayBrief/Setup/BI.cls.
+Every number comes from the views; their definitions are in src/BasketLoop/Setup/BI.cls.
 """
 import json
 import os
@@ -13,13 +13,13 @@ import urllib.error
 import urllib.request
 
 MB = os.environ.get("MB_URL", "http://metabase:3000")
-ADMIN_EMAIL = os.environ.get("MB_ADMIN_EMAIL", "admin@mondaybrief.local")
+ADMIN_EMAIL = os.environ.get("MB_ADMIN_EMAIL", "admin@basketloop.local")
 ADMIN_PASSWORD = os.environ["MB_ADMIN_PASSWORD"]
 IRIS = {"host": "sco", "port": 1972, "namespace": "SC", "user": "bi", "password": os.environ["MB_BI_IRIS_PASSWORD"]}
-DATABASE = "SCO (Monday Brief views)"
-COLLECTION = "Monday Brief"
+DATABASE = "SCO (BasketLoop views)"
+COLLECTION = "BasketLoop"
 DASHBOARD = "Inbound: who to call"
-SCHEMA = "MondayBrief_BI"
+SCHEMA = "BasketLoop_BI"
 VIEWS = ("LateInbound", "CallFirst", "SupplierScorecard")
 LINK_FILE = "/brief/bi.json"
 
@@ -57,8 +57,8 @@ def login():
         s = call("POST", "/api/setup", {
             "token": props["setup-token"],
             "user": {"first_name": "Monday", "last_name": "Brief", "email": ADMIN_EMAIL,
-                     "password": ADMIN_PASSWORD, "site_name": "Monday Brief BI"},
-            "prefs": {"site_name": "Monday Brief BI", "site_locale": "en", "allow_tracking": False},
+                     "password": ADMIN_PASSWORD, "site_name": "BasketLoop BI"},
+            "prefs": {"site_name": "BasketLoop BI", "site_locale": "en", "allow_tracking": False},
         })
     else:
         s = call("POST", "/api/session", {"username": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
@@ -107,7 +107,7 @@ COLUMNS = {
     "units": ("Units", "Units of the component on the truck."),
     "callFirst": ("Call first", "Yes for the nearest truck of the component: the truck of Sam's dock check-in issue."),
     "samDecision": ("Sam's decision", "What Sam did with the dock check-in issue today."),
-    "expectedArrival": ("Expected arrival", "Monday Brief engine: max(business clock, ETA) + the supplier's typical delay "
+    "expectedArrival": ("Expected arrival", "BasketLoop engine: max(business clock, ETA) + the supplier's typical delay "
                                             "(80th percentile of actual - estimated arrival on its delivered shipments)."),
     "unitsShortToday": ("Short today", "Units of the component the orders due today need beyond the free stock."),
     "unitsOnTruck": ("On truck", "Units of the component on the truck."),
@@ -145,7 +145,7 @@ def supplier_values(db, fields):
 
 
 def collection():
-    """The collection "Monday Brief", emptied of its questions, and its dashboard id if it has one: the dashboard is
+    """The collection "BasketLoop", emptied of its questions, and its dashboard id if it has one: the dashboard is
     kept and refilled, so its public link stays the same when the setup runs again."""
     for c in call("GET", "/api/collection"):
         if c.get("name") == COLLECTION and not c.get("archived"):
@@ -175,7 +175,7 @@ def cards(db, coll, fields, table_ids):
     out = {}
     out["call"] = card(
         "Call first: trucks carrying a component short today",
-        "Trucks not arrived that carry a component the orders due today are short of (Monday Brief engine). "
+        "Trucks not arrived that carry a component the orders due today are short of (BasketLoop engine). "
         "callFirst = Yes: the nearest one, the truck of Sam's dock check-in issue. Empty when nothing is short today, "
         "for example once Sam has confirmed the truck at the dock (Reset demo in the Brief brings Monday back).",
         "table",
@@ -245,8 +245,8 @@ LATENESS = (("Both", "#a33d0a"), ("Past ETA only", "#e8621c"), ("Expected late o
 def dashboard(coll, dash, ids, fields):
     param = {"id": "supplier", "name": "Supplier", "slug": "supplier", "type": "string/=", "sectionId": "string"}
     about = {"name": DASHBOARD, "collection_id": coll, "parameters": [param],
-             "description": "Monday Brief on InterSystems Supply Chain Orchestrator: SQL views MondayBrief_BI.* read by "
-                            "a read-only user. Definitions: src/MondayBrief/Setup/BI.cls."}
+             "description": "BasketLoop on InterSystems Supply Chain Orchestrator: SQL views BasketLoop_BI.* read by "
+                            "a read-only user. Definitions: src/BasketLoop/Setup/BI.cls."}
     d = call("PUT", f"/api/dashboard/{dash}", about) if dash else call("POST", "/api/dashboard", about)
     view_of = {"call": "CallFirst", "late": "LateInbound", "record": "SupplierScorecard", "lines": "LateInbound"}
     layout = {"call": (2, 0, 24, 5), "late": (7, 0, 12, 7), "record": (7, 12, 12, 7), "lines": (14, 0, 24, 9)}

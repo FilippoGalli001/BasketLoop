@@ -15,7 +15,7 @@ products).
 B=http://localhost:52773/api/SC
 AUTH=superuser:<your password>
 ```
-1. Load and compile this class in the `SC` namespace (also at https://github.com/FilippoGalli001/sco-monday-brief/blob/main/bugs/sam-transformation-error/Repro.SamRules.cls): two
+1. Load and compile this class in the `SC` namespace (also at https://github.com/FilippoGalli001/basketloop/blob/main/bugs/sam-transformation-error/Repro.SamRules.cls): two
    transformation rules, one
    that changes the snapshot and one that returns an error status, a validation that accepts every snapshot, and an
    impact that counts the changed products.
@@ -66,7 +66,7 @@ AUTH=superuser:<your password>
 4. Look at the Production event log for the config item `Run Scenario Analysis` (Interoperability > View > Event Log),
    or in SQL: `SELECT ID, Text FROM Ens_Util.Log WHERE Text [ '<uid>' ORDER BY ID`.
 
-Steps 2 and 3 as a script: https://github.com/FilippoGalli001/sco-monday-brief/blob/main/bugs/sam-transformation-error/repro.sh
+Steps 2 and 3 as a script: https://github.com/FilippoGalli001/basketloop/blob/main/bugs/sam-transformation-error/repro.sh
 
 **Expected**
 The error returned by `Fails` stops that option: the run, or at least option 2, is marked as failed with the rule's

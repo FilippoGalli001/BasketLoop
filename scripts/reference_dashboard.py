@@ -1,6 +1,6 @@
 """Independent reference for the warehouse dashboard (task 4): the numbers the IRIS BI dashboard and the Brief show.
 
-Definitions (same as the cubes MBInventoryCube, MBOrderCube, MBRevenueCube and the KPIs in MondayBrief.Setup.Kpis):
+Definitions (same as the cubes BLInventoryCube, BLOrderCube, BLRevenueCube and the KPIs in BasketLoop.Setup.Kpis):
 - business clock Monday 2026-12-14 07:30; a lot is Expired if its expiration is before the clock, Under21Days if it
   expires within 21 days, Shippable otherwise, Empty if its quantity is 0; stock value = quantity x unit cost
   (purchase order line value / quantity, first line of the component);

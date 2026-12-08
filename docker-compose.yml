@@ -1,14 +1,14 @@
-name: sco-monday-brief
+name: basketloop
 
 services:
   sco:
     build: .
-    image: sco-monday-brief:latest
-    container_name: sco-monday-brief
+    image: basketloop:latest
+    container_name: basketloop
     # The web gateway config (webgateway/CSP.ini) reaches IRIS at host "sco".
     hostname: sco
     ports:
-      - "${MB_SUPERSERVER_PORT:-1972}:1972"
+      - "${BL_SUPERSERVER_PORT:-1972}:1972"
     healthcheck:
       test: ["CMD", "/irisHealth.sh"]
       interval: 5s
@@ -19,10 +19,10 @@ services:
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
     init: true
-    container_name: sco-monday-brief-webgateway
+    container_name: basketloop-webgateway
     hostname: webgateway
     ports:
-      - "${MB_WEB_PORT:-52773}:80"
+      - "${BL_WEB_PORT:-52773}:80"
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-shared/durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
@@ -36,13 +36,13 @@ services:
         condition: service_healthy
 
   # External BI, only with "docker compose --profile bi up -d": Metabase with the IRIS driver (bi/Dockerfile) and a
-  # one-shot setup (bi/setup.py) that builds the dashboard "Inbound: who to call" on the MondayBrief_BI views.
+  # one-shot setup (bi/setup.py) that builds the dashboard "Inbound: who to call" on the BasketLoop_BI views.
   # Metabase needs about 1.2 GB of RAM, so it stays off unless asked for.
   metabase:
     profiles: ["bi"]
     build: bi
-    image: sco-monday-brief-metabase:latest
-    container_name: sco-monday-brief-metabase
+    image: basketloop-metabase:latest
+    container_name: basketloop-metabase
     environment:
       - JAVA_OPTS=-Xmx512m
       - MB_DB_FILE=/metabase-data/metabase.db
@@ -67,12 +67,12 @@ services:
   bi-setup:
     profiles: ["bi"]
     image: python:3.12-slim
-    container_name: sco-monday-brief-bi-setup
+    container_name: basketloop-bi-setup
     environment:
       - MB_URL=http://metabase:3000
       - MB_BI_PORT=${MB_BI_PORT:-3030}
-      - MB_ADMIN_EMAIL=${MB_ADMIN_EMAIL:-admin@mondaybrief.local}
-      - MB_ADMIN_PASSWORD=${MB_ADMIN_PASSWORD:-MondayBrief-BI-2026}
+      - MB_ADMIN_EMAIL=${MB_ADMIN_EMAIL:-admin@basketloop.local}
+      - MB_ADMIN_PASSWORD=${MB_ADMIN_PASSWORD:-BasketLoop-BI-2026}
       - MB_BI_IRIS_PASSWORD=${MB_BI_IRIS_PASSWORD:-bi-readonly}
       - MB_PUBLIC_URL=${MB_PUBLIC_URL:-}
     volumes:

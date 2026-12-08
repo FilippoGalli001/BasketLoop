@@ -1,4 +1,4 @@
-"""Independent reference for the shortage of today and the dock check-in (MondayBrief.Risk.Engine, MondayBrief.Inbound).
+"""Independent reference for the shortage of today and the dock check-in (BasketLoop.Risk.Engine, BasketLoop.Inbound).
 
 Definitions (same as the ObjectScript code):
 - business clock Monday 2026-12-14 07:30; a lot is shippable if it expires more than 21 days after the clock;

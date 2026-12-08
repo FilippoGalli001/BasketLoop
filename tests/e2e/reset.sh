@@ -4,9 +4,9 @@
 # shortage with option C, the humid zone), then POST /reset must bring back the state right after the install, and a
 # new decision must work again. Run from the repository root after "docker compose build".
 set -u
-P=$(grep MB_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/mondaybrief/v1"; FAIL=0
+P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
-sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
 while rs.%Next() { write "=", rs.%GetData(1), ! }
 halt

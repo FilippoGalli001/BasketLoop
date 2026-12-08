@@ -1,6 +1,6 @@
 zn "SC"
 set ^UnitTestRoot = "/tmp/tests/"
-set sc = ##class(%UnitTest.Manager).RunTest("MondayBrief", "/loadudl/recursive/nodelete")
+set sc = ##class(%UnitTest.Manager).RunTest("BasketLoop", "/loadudl/recursive/nodelete")
 set id = $order(^UnitTest.Result(""), -1), pass = 0, fail = 0
 set suite = "" for { set suite = $order(^UnitTest.Result(id, suite)) quit:suite=""  set case = "" for { set case = $order(^UnitTest.Result(id, suite, case)) quit:case=""  set test = "" for { set test = $order(^UnitTest.Result(id, suite, case, test)) quit:test=""  set st = $list(^UnitTest.Result(id, suite, case, test), 1) if st { set pass = pass + 1 } else { set fail = fail + 1 write "FAILED: ", case, ":", test, ! } } } }
 write !, "TESTS passed=", pass, " failed=", fail, !

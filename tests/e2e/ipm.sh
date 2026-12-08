@@ -8,9 +8,9 @@
 #   1. IPM 0.10.10 in %SYS, mapped to every namespace (ipm.script: the commands of the README);
 #   2. zpm "load" of the package in SC;
 #   3. the 4 issues of Monday waiting for Sam;
-#   4. zpm "list" (sco-monday-brief next to isc-supply-chain) and zpm "test" (every unit test passes), then the 4
+#   4. zpm "list" (basketloop next to isc-supply-chain) and zpm "test" (every unit test passes), then the 4
 #      issues again (the tests run on the live data, in transactions that are rolled back);
-#   5. the two curl checks of the README, the Brief page at /csp/mondaybrief/index.html and the IRIS BI dashboard
+#   5. the two curl checks of the README, the Brief page at /csp/basketloop/index.html and the IRIS BI dashboard
 #      through the standard web gateway.
 # When the 4 issues do not come it prints every issue and open risk, and keeps the containers.
 set -u
@@ -36,7 +36,7 @@ four() {
   sql "SELECT ID||' '||status||' '||NVL(resolutionType,'')||' '||NVL(resolutionUser,'')||' '||NVL(triggerObjectId,'')||' '||NVL(impactedObjectId,'')||' '||lastUpdatedTime FROM SC_Data.Issue ORDER BY ID" | sed 's/^/     issue: /'
   sql "SELECT uid||' '||riskType||' '||status||' '||computedAt FROM SC_Data.RiskItem WHERE status <> 'Resolved' ORDER BY uid" | sed 's/^/     risk: /'
 }
-waiting() { curl -s -u SuperUser:SYS "$B/api/mondaybrief/v1/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null; }
+waiting() { curl -s -u SuperUser:SYS "$B/api/basketloop/v1/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null; }
 
 if [ "${WORKTREE:-0}" = 1 ]; then
   echo "installs: the working tree"; pack() { git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -T - -cf -; }
@@ -47,26 +47,26 @@ echo "base image: $SCO_IMAGE"
 $DC down -v > /dev/null 2>&1
 $DC up -d > /dev/null 2>&1 || { echo "FAIL docker compose up"; exit 1; }
 for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' sco-ipmtest 2>/dev/null)" = healthy ] && break; sleep 3; done
-pack | MSYS_NO_PATHCONV=1 docker exec -i sco-ipmtest sh -c 'mkdir -p /home/irisowner/sco-monday-brief && tar -x -C /home/irisowner/sco-monday-brief'
+pack | MSYS_NO_PATHCONV=1 docker exec -i sco-ipmtest sh -c 'mkdir -p /home/irisowner/basketloop && tar -x -C /home/irisowner/basketloop'
 
 t=$SECONDS; out=$(session < ipm.script)
 has "IPM 0.10.10 installed in %SYS and mapped ($((SECONDS - t)) s)" "$out" "IPM INSTALL OK"
-t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "load /home/irisowner/sco-monday-brief"' 'halt' | session)
-has "zpm load: package activated ($((SECONDS - t)) s)" "$out" "sco-monday-brief.*Activate SUCCESS"
+t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "load /home/irisowner/basketloop"' 'halt' | session)
+has "zpm load: package activated ($((SECONDS - t)) s)" "$out" "basketloop.*Activate SUCCESS"
 four "after the install"
 out=$(printf '%s\n' 'zn "SC"' 'zpm "list"' 'halt' | session)
-has "zpm list: sco-monday-brief 1.0.0" "$out" "sco-monday-brief  *1\.0\.0"
+has "zpm list: basketloop 1.0.0" "$out" "basketloop  *1\.0\.0"
 has "zpm list: isc-supply-chain 1.7" "$out" "isc-supply-chain  *1\.7\."
-t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "test sco-monday-brief"' 'halt' | session)
+t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "test basketloop"' 'halt' | session)
 echo "     zpm test: $(echo "$out" | grep -m1 '^Methods:'); $(echo "$out" | grep -m1 '^Assertions:') ($((SECONDS - t)) s)"
 has "zpm test: no failed method" "$out" "^Methods: .* 0 failed"
 four "after zpm test"
 
-has "README curl 1: API docs spec with DPI-I-767" "$(curl -s "$B/api/mondaybrief/v1/docs/openapi.json")" '"DPI-I-767"'
-ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)" "$(curl -s -u SuperUser:SYS "$B/api/mondaybrief/v1/lots/next?item=PART004" | python -P -c "import sys, json; d = json.load(sys.stdin); print(d['lot']['lotId'][:8], d['lot']['free'], d['lot']['pickBy'], len(d['skippedLots']))" 2>&1)" "7c6c1fec 93 2026-12-14 16:46:00 5"
-ok "Brief page at /csp/mondaybrief/index.html" "$(curl -s "$B/csp/mondaybrief/index.html" | title)" "<title>Monday Brief</title>"
-ok "Brief API without a password" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/mondaybrief/v1/brief")" 401
-ok "IRIS BI dashboard of the page" "$(curl -s -u SuperUser:SYS "$B/csp/mondaybrief/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayBrief/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
+has "README curl 1: API docs spec with DPI-I-767" "$(curl -s "$B/api/basketloop/v1/docs/openapi.json")" '"DPI-I-767"'
+ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)" "$(curl -s -u SuperUser:SYS "$B/api/basketloop/v1/lots/next?item=PART004" | python -P -c "import sys, json; d = json.load(sys.stdin); print(d['lot']['lotId'][:8], d['lot']['free'], d['lot']['pickBy'], len(d['skippedLots']))" 2>&1)" "7c6c1fec 93 2026-12-14 16:46:00 5"
+ok "Brief page at /csp/basketloop/index.html" "$(curl -s "$B/csp/basketloop/index.html" | title)" "<title>BasketLoop</title>"
+ok "Brief API without a password" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/basketloop/v1/brief")" 401
+ok "IRIS BI dashboard of the page" "$(curl -s -u SuperUser:SYS "$B/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
 ok "no Metabase link without the bi profile (bi.json)" "$(curl -s -o /dev/null -w '%{http_code}' "$B/brief/bi.json")" 404
 
 [ "${KEEP:-0}" = 1 ] && echo "containers kept: sco-ipmtest, sco-ipmtest-webgateway ($B)" || $DC down -v > /dev/null 2>&1

@@ -9,7 +9,7 @@
 set -u
 RUNS=${START_RUNS:-5}; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
-sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
 while rs.%Next() { write "=", rs.%GetData(1), ! }
 halt
@@ -29,7 +29,7 @@ for run in $(seq 1 "$RUNS"); do
   [ "${n:-0}" = 4 ] || sql "SELECT status||' '||NVL(resolutionType,'')||' '||NVL(triggerObjectId,'')||' '||NVL(impactedObjectId,'') FROM SC_Data.Issue ORDER BY ID" | sed 's/^/     issue: /'
   ok "issues waiting for Sam" "${n:-0}" 4
   ok "open risks with their issue closed as noLongerValid" "$(sql "SELECT COUNT(*) FROM $wrong")" 0
-  echo "     issues closed as noLongerValid: $(sql "SELECT COUNT(*) FROM SC_Data.Issue WHERE resolutionType = 'noLongerValid'"), repairs: $(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'MondayBrief Risk Engine' AND Text %STARTSWITH 'Open risks with their issue closed'")"
+  echo "     issues closed as noLongerValid: $(sql "SELECT COUNT(*) FROM SC_Data.Issue WHERE resolutionType = 'noLongerValid'"), repairs: $(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'BasketLoop Risk Engine' AND Text %STARTSWITH 'Open risks with their issue closed'")"
 done
 [ "$FAIL" = 0 ] && echo "ALL PASSED ($RUNS starts)" || echo "SOME FAILED"
 exit $FAIL

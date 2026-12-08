@@ -20,11 +20,11 @@ COPY --chown=irisowner:irisowner src src
 COPY --chown=irisowner:irisowner data data
 COPY --chown=irisowner:irisowner iris.script iris.script
 
-# Install Monday Brief into the SC namespace at build time (see iris.script for the order of the steps).
+# Install BasketLoop into the SC namespace at build time (see iris.script for the order of the steps).
 # iris.script terminates with a non-zero exit code on any error, so a broken install fails the build.
-# /tmp/mondaybrief.building (this step only) keeps the Monday Brief risk engine service idle: no issue in the image.
-RUN touch /tmp/mondaybrief.building \
+# /tmp/basketloop.building (this step only) keeps the BasketLoop risk engine service idle: no issue in the image.
+RUN touch /tmp/basketloop.building \
  && iris start IRIS \
  && iris session IRIS < iris.script \
  && iris stop IRIS quietly \
- && rm /tmp/mondaybrief.building
+ && rm /tmp/basketloop.building

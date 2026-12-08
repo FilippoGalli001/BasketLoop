@@ -1,4 +1,4 @@
-"""Measured: what the rules of Monday Brief change against a plain baseline, on the CrunchCo CSVs (snapshot Friday
+"""Measured: what the rules of BasketLoop change against a plain baseline, on the CrunchCo CSVs (snapshot Friday
 11 Dec 2026, business clock Monday 14 Dec 07:30). Prints the two tables of the README section "Measured" in Markdown.
 
 1. Picking, Monday 14 to Thursday 24 Dec 2026.
@@ -11,7 +11,7 @@
      - FEFO without the 21-day check: earliest expiry first among the lots not expired at the pick;
      - any shippable lot: a lot with more than 21 days left, in random order (mean of 30 seeded runs). The CSVs have
        no receipt date, so there is no FIFO baseline;
-     - Monday Brief: earliest expiry first among the lots with more than 21 days left (MondayBrief.Lots, Reservations).
+     - BasketLoop: earliest expiry first among the lots with more than 21 days left (BasketLoop.Lots, Reservations).
    - Shipped short-dated: units picked from lots with 21 days or less left at the pick (no rule ships expired lots).
    - Stock lost: units shippable on Monday 07:30 that have 21 days or less left on Thursday 24 Dec 07:30 and were
      never picked.
@@ -112,7 +112,7 @@ def money(x):
     return f"${x:,.2f}"
 
 
-plain, brief = pick("FEFO, no 21 days"), pick("Monday Brief")
+plain, brief = pick("FEFO, no 21 days"), pick("BasketLoop")
 anylot = [pick("any shippable lot", s) for s in range(RUNS)]
 mean = {k: sum(r[k] for r in anylot) / RUNS for k in anylot[0]}
 lo = {k: min(r[k] for r in anylot) for k in anylot[0]}
@@ -130,11 +130,11 @@ print(f"| FEFO without the 21-day check (expired lots skipped) | {plain['baskets
       f"{money(plain['short_cost'])} | {money(plain['lost'])} |")
 print(f"| Any shippable lot (mean of {RUNS} runs) | {mean['baskets']:.1f} ({lo['baskets']:.0f}-{hi['baskets']:.0f}) "
       f"| 0 | {money(mean['lost'])} |")
-print(f"| Monday Brief (earliest expiry first, more than 21 days left) | {brief['baskets']:.0f} | 0 | "
+print(f"| BasketLoop (earliest expiry first, more than 21 days left) | {brief['baskets']:.0f} | 0 | "
       f"{money(brief['lost'])} |")
 print(f"\nWithout the 21-day check FEFO first ships the lots already under the line, so the lots with 21 to 31 days "
       f"left are not used in time and cross the line by 24 Dec: {money(plain['lost'] - brief['lost'])} more stock lost.")
-print(f"The 93 gingerbread packs that cross the 21-day line on Monday at 16:46: used on Monday by Monday Brief; "
+print(f"The 93 gingerbread packs that cross the 21-day line on Monday at 16:46: used on Monday by BasketLoop; "
       f"{mean['left_1646']:.1f} left on average with any shippable lot; {plain['left_1646']:.0f} left with FEFO "
       f"without the 21-day check.\n")
 

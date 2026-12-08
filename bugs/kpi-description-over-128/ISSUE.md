@@ -32,7 +32,7 @@ AUTH=superuser:<your password>
    ```
 3. Repeat steps 1 and 2 with the name `ReproDescription129` and the same description plus one character (129).
 
-The same steps as a script: https://github.com/FilippoGalli001/sco-monday-brief/blob/main/bugs/kpi-description-over-128/repro.sh
+The same steps as a script: https://github.com/FilippoGalli001/basketloop/blob/main/bugs/kpi-description-over-128/repro.sh
 
 **Expected**
 The same result for both KPIs: 27 issues. Or, if 128 characters is a limit, the KPI definition API refuses the longer

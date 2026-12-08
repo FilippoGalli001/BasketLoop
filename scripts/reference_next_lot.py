@@ -1,4 +1,4 @@
-"""Independent reference for the next-expiring lot API (GET /api/mondaybrief/v1/lots/next, MondayBrief.Lots).
+"""Independent reference for the next-expiring lot API (GET /api/basketloop/v1/lots/next, BasketLoop.Lots).
 
 Definitions (same as the ObjectScript code):
 - reference time = ship date at the time of day of the business clock (default: the clock, Monday 2026-12-14 07:30);

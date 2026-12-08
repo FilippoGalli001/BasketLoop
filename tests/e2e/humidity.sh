@@ -4,9 +4,9 @@
 # 60% RH tomorrow at 08:00 with 2,480 units of candy there, SCO opens an issue, Sam moves the stock to the driest zone.
 # Run from the repository root after "docker compose build". Expected numbers: scripts/reference_humidity.py.
 set -u
-P=$(grep MB_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
+P=$(grep BL_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
-sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
 while rs.%Next() { write "=", rs.%GetData(1), ! }
 halt
@@ -18,7 +18,7 @@ for i in $(seq 1 60); do
   [ "$st" = workflow ] && break; sleep 3
 done
 ok "humidity issue waiting for Sam" "$st" workflow
-ok "weather through the Production (request and answer)" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName %STARTSWITH 'MondayBrief.Msg.Weather'")" 2
+ok "weather through the Production (request and answer)" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName %STARTSWITH 'BasketLoop.Msg.Weather'")" 2
 ok "readings (168 hours, outdoor + 3 zones)" "$(sql "SELECT COUNT(*) FROM SC_Data.HumidityReading WHERE uid %STARTSWITH 'WX-'")" 672
 UID_=$(sql "SELECT uid FROM SC_Data.Issue WHERE triggerObjectId = 'HumidityRiskNext72h'")
 RCA=$(curl -s -u SuperUser:SYS "$B/scdata/v1/issues/$UID_" | python -P -c "import sys, json; print(json.load(sys.stdin)['latestAnalysis']['rootCauseAnalysis'])")

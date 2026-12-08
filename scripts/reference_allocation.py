@@ -1,4 +1,4 @@
-"""Independent reference for the scarce-component allocation (MondayBrief.SAM.Allocation), computed from the CSVs.
+"""Independent reference for the scarce-component allocation (BasketLoop.SAM.Allocation), computed from the CSVs.
 
 Definitions (same as the ObjectScript rules):
 - business clock: Monday 2026-12-14 07:30; a lot is shippable if it expires more than 21 days after the clock;

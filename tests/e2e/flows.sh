@@ -9,9 +9,9 @@
 #             decision, the shortage issue closed by itself.
 # Expected numbers: scripts/reference_dock.py. Also checks that the risk engine service stayed idle during the build.
 set -u
-P=$(grep MB_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
+P=$(grep BL_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
-sql() { MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
+sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
 while rs.%Next() { write "=", rs.%GetData(1), ! }
 halt
@@ -29,7 +29,7 @@ fresh() {
   echo "     (issues after $((SECONDS - start)) s)"
   [ "${n:-0}" = 4 ] || sql "SELECT status||' '||NVL(triggerObjectId,'')||' '||NVL(description,'') FROM SC_Data.Issue ORDER BY ID" | sed 's/^/     issue: /'
   ok "issues waiting for Sam (lot, shortage, truck, humidity)" "${n:-0}" 4
-  ok "risk engine idle during the build" "$(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'MondayBrief Risk Engine' AND Text %STARTSWITH 'Risk engine refresh'")" 1
+  ok "risk engine idle during the build" "$(sql "SELECT COUNT(*) FROM Ens_Util.Log WHERE ConfigName = 'BasketLoop Risk Engine' AND Text %STARTSWITH 'Risk engine refresh'")" 1
 }
 decide() {
   uid=$(sql "SELECT uid FROM SC_Data.Issue WHERE triggerObjectId = '$1' AND status = 'workflow'")
@@ -42,7 +42,7 @@ fresh
 decide ShortageToday 3
 ok "lines reserved" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 39
 ok "candy canes reserved" "$(sql "SELECT SUM(quantityReserved) FROM SC_Data.ProductInventory WHERE productId = 'PART001'")" 70
-ok "reminders to the supplier portal" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName = 'MondayBrief.Msg.SupplierReminder'")" 1
+ok "reminders to the supplier portal" "$(sql "SELECT COUNT(*) FROM Ens.MessageHeader WHERE MessageBodyClassName = 'BasketLoop.Msg.SupplierReminder'")" 1
 ok "shortage issue" "$(issue ShortageToday)" "closed bpl"
 ok "dock issue" "$(issue DockCheckInToday)" "closed noLongerValid"
 ok "tasks in Sam's inbox (lot and humidity)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 2
@@ -50,9 +50,9 @@ sleep 65
 ok "no new issue after a minute" "$(sql "SELECT COUNT(*) FROM SC_Data.Issue")" 4
 # Tuesday 07:30: the reminder has expired and the truck risk opens again. SCO never raises a second issue for a record
 # whose issue is closed (sco-bug-reports #9), so the risk comes back as a new record, and SCO opens its issue.
-MSYS_NO_PATHCONV=1 docker exec -i sco-monday-brief iris session IRIS -U SC > /dev/null 2>&1 <<'EOS'
-do ##class(MondayBrief.Clock).Set("2026-12-15 07:30:00")
-do ##class(MondayBrief.Risk.Engine).Refresh(1)
+MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC > /dev/null 2>&1 <<'EOS'
+do ##class(BasketLoop.Clock).Set("2026-12-15 07:30:00")
+do ##class(BasketLoop.Risk.Engine).Refresh(1)
 halt
 EOS
 for i in $(seq 1 40); do st=$(sql "SELECT status FROM SC_Data.Issue WHERE impactedObjectId = 'DOCK-PART001~2'"); [ "$st" = workflow ] && break; sleep 3; done
