@@ -1,0 +1,57 @@
+table SupplierScorecard
+	lineageTag: bb692825-1c0c-5857-b747-37d929921daa
+
+	column supplierId
+		dataType: string
+		lineageTag: 2898f19e-1e39-5819-acd8-fb4098680919
+		summarizeBy: none
+		sourceColumn: supplierId
+
+	column supplier
+		dataType: string
+		isKey
+		lineageTag: a4309313-e3d9-5d22-9b89-5c7b90fe7083
+		summarizeBy: none
+		sourceColumn: supplier
+
+	column supplierType
+		dataType: string
+		lineageTag: 7fbc43be-ba52-52c7-8cce-e4d855b09495
+		summarizeBy: none
+		sourceColumn: supplierType
+
+	column delivered
+		dataType: int64
+		formatString: #,0
+		lineageTag: 8c48e1e3-4a00-5c77-83af-51e6d79667d3
+		summarizeBy: sum
+		sourceColumn: delivered
+
+	column pctLateVsPromised
+		dataType: double
+		formatString: 0.0
+		lineageTag: 6130a597-5972-5b5a-9e6a-8fc07130f489
+		summarizeBy: average
+		sourceColumn: pctLateVsPromised
+
+	column pctLateVsRequested
+		dataType: double
+		formatString: 0.0
+		lineageTag: 059050be-e664-5598-adcf-2de7ec7d755a
+		summarizeBy: average
+		sourceColumn: pctLateVsRequested
+
+	partition SupplierScorecard = m
+		mode: import
+		source =
+				let
+					Conn = "driver={InterSystems IRIS ODBC35};server=" & IrisHost & ";port=" & Text.From(IrisPort) & ";database=SC",
+					Source = Odbc.Query(Conn, "SELECT * FROM BasketLoop_BI.SupplierScorecard"),
+					Typed = Table.TransformColumnTypes(Source, {{"supplierId", type text}, {"supplier", type text}, {"supplierType", type text}, {"delivered", Int64.Type}, {"pctLateVsPromised", type number}, {"pctLateVsRequested", type number}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Exception
+
+	annotation PBI_NavigationStepName = Navigation
+

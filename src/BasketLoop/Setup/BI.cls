@@ -1,6 +1,7 @@
-/// External BI (Metabase, compose profile "bi"): SQL views in schema BasketLoop_BI and a read-only SQL user that sees
-/// only them. Every number of the Metabase dashboard "Inbound: who to call" comes from these views; the definition is
-/// next to each view. Expected numbers: scripts/reference_bi.py.
+/// External BI (Power BI, bi/BasketLoop-Inbound.pbix and its source bi/powerbi/): SQL views in schema BasketLoop_BI and
+/// a read-only SQL user that sees only them, reached over ODBC (driver InterSystems IRIS ODBC35). Every number of the
+/// report "Inbound: who to call" comes from these views; the definition is next to each view. Expected numbers:
+/// scripts/reference_bi.py.
 Class BasketLoop.Setup.BI
 {
 
@@ -9,7 +10,7 @@ Parameter ROLE = "BasketLoopBI";
 Parameter USER = "bi";
 
 /// Demo password of the read-only user (it reads the public contest dataset). On a public server change it with
-/// do ##class(BasketLoop.Setup.BI).SetPassword("...") and set the same MB_BI_IRIS_PASSWORD in .env.
+/// do ##class(BasketLoop.Setup.BI).SetPassword("...") and give the new one to Power BI (data source credentials).
 Parameter PASSWORD = "bi-readonly";
 
 Parameter VIEWS = "LateInbound,CallFirst,SupplierScorecard";

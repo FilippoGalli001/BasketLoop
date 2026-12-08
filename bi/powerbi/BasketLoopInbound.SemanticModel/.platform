@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "BasketLoopInbound"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "fb611f32-569b-54d8-a090-10c238e665ef"
+  }
+}

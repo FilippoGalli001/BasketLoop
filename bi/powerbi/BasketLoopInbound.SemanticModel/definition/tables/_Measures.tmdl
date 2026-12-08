@@ -1,0 +1,34 @@
+table _Measures
+	lineageTag: bf034901-9b68-5dea-9d60-2a8695542221
+
+	measure 'Late Trucks' = DISTINCTCOUNT(LateInbound[shipmentId])
+		formatString: #,0
+		lineageTag: b749f4b4-21da-5be7-a87a-774d39eface4
+
+	measure 'Shortage Trucks' = DISTINCTCOUNT(CallFirst[shipmentId])
+		formatString: #,0
+		lineageTag: 59604ced-67fe-5e0c-8248-21d469180993
+
+	measure 'Units on Shortage Trucks' = COALESCE(SUM(CallFirst[unitsOnTruck]), 0)
+		formatString: #,0
+		lineageTag: e6729349-ad78-5372-b313-cde25eebd7df
+
+	measure '% Late vs Promised' = DIVIDE(SUMX(SupplierScorecard, SupplierScorecard[delivered] * SupplierScorecard[pctLateVsPromised]), SUM(SupplierScorecard[delivered]) * 100)
+		formatString: 0.0%
+		lineageTag: 5d80820d-3f85-5a69-b57b-03d629493434
+
+	measure '% Late vs Requested' = DIVIDE(SUMX(SupplierScorecard, SupplierScorecard[delivered] * SupplierScorecard[pctLateVsRequested]), SUM(SupplierScorecard[delivered]) * 100)
+		formatString: 0.0%
+		lineageTag: fdda3f58-a1a3-5c7f-97f1-e2154a15aabb
+
+	column Placeholder
+		dataType: int64
+		isHidden
+		lineageTag: cab5d3e2-1ca5-5ed2-9d6a-83d7f4f0cd79
+		summarizeBy: none
+		sourceColumn: [Placeholder]
+
+	partition _Measures = calculated
+		mode: import
+		source = DATATABLE("Placeholder", INTEGER, {{1}})
+

@@ -1,0 +1,8 @@
+relationship 89c2bca4-4945-50ea-a266-77d8cf536c00
+	fromColumn: LateInbound.supplier
+	toColumn: SupplierScorecard.supplier
+
+relationship 2a21b00e-784f-53a9-986b-320745fe90ff
+	fromColumn: CallFirst.supplier
+	toColumn: SupplierScorecard.supplier
+

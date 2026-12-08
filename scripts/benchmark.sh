@@ -7,7 +7,7 @@
 #   reset:   POST /reset (Reset demo in the Brief) -> answer -> the 4 issues wait for Sam again;
 #   memory:  of the two containers of the app once the 4 issues wait (docker stats);
 #   latency: N calls in a row to three read endpoints of the Brief API, median and 95th percentile (curl time_total).
-# The machine (Docker CPUs and memory) and whether Metabase runs are printed first: the times depend on them.
+# The machine (Docker CPUs and memory) is printed first: the times depend on it.
 set -u
 P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; N=${N:-50}
 since() { python -P -c "import time; print(f'{time.time() - $1:.1f}')"; }
@@ -25,7 +25,6 @@ EOS
 
 echo "machine: $(docker info --format '{{.NCPU}} {{.MemTotal}}' | python -P -c "import sys; c, m = sys.stdin.read().split(); print(f'{c} CPUs and {int(m) / 2**30:.1f} GiB of memory for Docker')")"
 echo "base image: $(grep -m1 '^ARG SCO_IMAGE=' Dockerfile | cut -d= -f2)"
-echo "Metabase (profile bi): $(docker ps --filter name=basketloop-metabase --format running | grep -q running && echo running || echo stopped)"
 
 if [ "${1:-}" = "--build" ]; then
   t=$(now); docker compose build --no-cache > /dev/null 2>&1 || { echo "build failed"; exit 1; }

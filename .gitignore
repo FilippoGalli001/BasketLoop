@@ -16,11 +16,12 @@ docs/*
 external/
 webgateway/durable/*
 !webgateway/durable/.gitkeep
-# Link to the Metabase dashboard, written by bi-setup (compose profile "bi").
-webgateway/brief/bi.json
 # Demo user account shown on the page (online demo only), written by scripts/demo_user.sh.
 webgateway/brief/demo.json
 data/crunchco/*.csv
+# Power BI project: per-machine settings (bindings encrypted for the Windows user) and the local data cache.
+bi/powerbi/**/.pbi/localSettings.json
+bi/powerbi/**/.pbi/cache.abf
 *.log
 
 # OS / editor

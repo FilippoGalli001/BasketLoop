@@ -118,7 +118,7 @@ ClassMethod Run(pDataDir As %String) As %Status
 		$$$ThrowOnError(##class(BasketLoop.Setup.Scenarios).CreateAll())
 		$$$ThrowOnError(##class(BasketLoop.Setup.Kpis).CreateAll())
 		$$$ThrowOnError(##class(BasketLoop.Setup.Dashboards).CreateAll())
-		// Views and read-only user for the external BI (Metabase, compose profile "bi").
+		// Views and read-only user for the external BI (Power BI over ODBC).
 		$$$ThrowOnError(##class(BasketLoop.Setup.BI).Run())
 		// Risks of the business clock, computed into the image; SCO turns them into issues once the container runs.
 		$$$ThrowOnError(##class(BasketLoop.Risk.Engine).Refresh(0))

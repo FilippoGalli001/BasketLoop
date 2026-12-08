@@ -1,4 +1,4 @@
-/// External BI: the SQL views BasketLoop_BI.* behind the Metabase dashboard "Inbound: who to call", and the read-only
+/// External BI: the SQL views BasketLoop_BI.* behind the Power BI report "Inbound: who to call", and the read-only
 /// user that reads them. Expected numbers: scripts/reference_bi.py (and scripts/reference_dock.py for the shortage of
 /// today). Every test runs in a transaction that is rolled back, so the data stays as installed.
 Class BasketLoop.Test.BI Extends BasketLoop.Test.Case

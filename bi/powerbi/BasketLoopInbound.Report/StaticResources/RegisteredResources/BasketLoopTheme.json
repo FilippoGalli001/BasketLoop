@@ -1,0 +1,58 @@
+{
+  "name": "BasketLoopTheme",
+  "dataColors": [
+    "#a33d0a",
+    "#e8621c",
+    "#f7a072",
+    "#257de0",
+    "#00b894",
+    "#5d6677",
+    "#1f5fbf",
+    "#2e7d32"
+  ],
+  "background": "#FFFFFF",
+  "foreground": "#1D2330",
+  "tableAccent": "#1F5FBF",
+  "textClasses": {
+    "label": {
+      "color": "#5D6677",
+      "fontSize": 10,
+      "fontFace": "Segoe UI"
+    },
+    "callout": {
+      "color": "#1D2330",
+      "fontSize": 26,
+      "fontFace": "Segoe UI",
+      "fontWeight": "bold"
+    },
+    "title": {
+      "color": "#1D2330",
+      "fontSize": 12,
+      "fontFace": "Segoe UI",
+      "fontWeight": "bold"
+    },
+    "header": {
+      "color": "#1D2330",
+      "fontSize": 10,
+      "fontFace": "Segoe UI",
+      "fontWeight": "semibold"
+    },
+    "largeTitle": {
+      "color": "#1D2330",
+      "fontSize": 16,
+      "fontFace": "Segoe UI",
+      "fontWeight": "bold"
+    }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "fontFamily": [
+          {
+            "value": "Segoe UI"
+          }
+        ]
+      }
+    }
+  }
+}

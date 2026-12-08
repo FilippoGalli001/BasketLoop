@@ -1,0 +1,91 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
+  "name": "10000000000000000001",
+  "position": {
+    "x": 16,
+    "y": 10,
+    "z": 1000,
+    "width": 1248,
+    "height": 58,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "BasketLoop · Inbound: who to call",
+                    "textStyle": {
+                      "fontSize": "16pt",
+                      "color": "#1D2330",
+                      "fontWeight": "bold"
+                    }
+                  },
+                  {
+                    "value": "    CrunchCo Distribution Center · InterSystems SCO 2026.1 (SQL views BasketLoop_BI.* over ODBC; Refresh reloads them)",
+                    "textStyle": {
+                      "fontSize": "10pt",
+                      "color": "#5D6677"
+                    }
+                  }
+                ]
+              },
+              {
+                "textRuns": [
+                  {
+                    "value": "Mon 14 Dec 2026, 07:30",
+                    "textStyle": {
+                      "fontSize": "9.5pt",
+                      "color": "#1D2330",
+                      "fontWeight": "bold"
+                    }
+                  },
+                  {
+                    "value": " (data as of Fri 11 Dec, 09:00). Pick a supplier to cross-filter every chart and table. Call first = trucks carrying a component short today (Candy Canes).",
+                    "textStyle": {
+                      "fontSize": "9.5pt",
+                      "color": "#5D6677"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

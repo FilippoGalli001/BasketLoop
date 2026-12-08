@@ -1,0 +1,12 @@
+expression IrisHost = "127.0.0.1" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: ccd99690-563f-5f12-a41b-5a3ea9810017
+
+	annotation PBI_ResultType = Text
+
+expression IrisPort = 1972 meta [IsParameterQuery=true, Type="Number", IsParameterQueryRequired=true]
+	lineageTag: d540bc19-152c-5a09-826b-1854e91152b0
+
+	annotation PBI_ResultType = Number
+
+	annotation PBI_NavigationStepName = Navigation
+

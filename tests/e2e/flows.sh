@@ -20,7 +20,8 @@ EOS
 issue() { sql "SELECT status||' '||NVL(resolutionType,'') FROM SC_Data.Issue WHERE triggerObjectId = '$1' ORDER BY ID DESC" | head -1; }
 fresh() {
   docker compose up -d --force-recreate > /dev/null 2>&1
-  # Up to 5 minutes: once (4/12, full run with Metabase on) the fourth issue was not there after 3 minutes.
+  # Up to 5 minutes: once (4/12, full run with a 1.2 GB BI container next to IRIS) the fourth issue was not there after
+  # 3 minutes.
   start=$SECONDS
   for i in $(seq 1 100); do
     n=$(sql "SELECT COUNT(*) FROM SC_Data.Issue i WHERE i.status = 'workflow'")

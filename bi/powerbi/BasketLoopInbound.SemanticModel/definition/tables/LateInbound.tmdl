@@ -1,0 +1,101 @@
+table LateInbound
+	lineageTag: c7fe7b17-97b9-51e4-be84-960a27df8977
+
+	column shipmentId
+		dataType: string
+		lineageTag: f681fd80-31fb-5767-b394-2b55f552673b
+		summarizeBy: none
+		sourceColumn: shipmentId
+
+	column truck
+		dataType: string
+		lineageTag: f8c825cf-a07c-56b1-ba01-486f0012bdc9
+		summarizeBy: none
+		sourceColumn: truck
+
+	column supplierId
+		dataType: string
+		lineageTag: 94427d63-7dfb-586c-83c8-ea15f63c50eb
+		summarizeBy: none
+		sourceColumn: supplierId
+
+	column supplier
+		dataType: string
+		lineageTag: ed160e73-203d-5633-a67f-be2a73c4ed15
+		summarizeBy: none
+		sourceColumn: supplier
+
+	column eta
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn
+		lineageTag: 5b374b74-5e21-5bad-9bda-2183b59f7d7c
+		summarizeBy: none
+		sourceColumn: eta
+
+	column requested
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn
+		lineageTag: 867545ae-199a-5aa9-a38c-b97649fb33cd
+		summarizeBy: none
+		sourceColumn: requested
+
+	column lateness
+		dataType: string
+		lineageTag: a5d21018-6252-5fc3-b677-027c79200917
+		summarizeBy: none
+		sourceColumn: lateness
+		sortByColumn: LatenessOrder
+
+	column LatenessOrder
+		dataType: int64
+		isHidden
+		lineageTag: 9e3dfa5c-8473-59d7-bef5-d51b38829860
+		summarizeBy: none
+		sourceColumn: LatenessOrder
+
+	column daysPastEta
+		dataType: double
+		formatString: 0.0
+		lineageTag: ac42dafc-f85b-5a3c-860f-8b03093f5a65
+		summarizeBy: none
+		sourceColumn: daysPastEta
+
+	column daysAfterRequested
+		dataType: double
+		formatString: 0.0
+		lineageTag: 8a2634ed-90c6-5abc-86e8-ad01874b13d5
+		summarizeBy: none
+		sourceColumn: daysAfterRequested
+
+	column component
+		dataType: string
+		lineageTag: 6e8799f7-9ad6-5893-9867-999608ffa899
+		summarizeBy: none
+		sourceColumn: component
+
+	column componentName
+		dataType: string
+		lineageTag: 01e9da5c-b76d-5489-8f2d-1cc747051191
+		summarizeBy: none
+		sourceColumn: componentName
+
+	column units
+		dataType: int64
+		formatString: #,0
+		lineageTag: 13e47329-3e28-5fa1-abac-73f9d8120dc0
+		summarizeBy: sum
+		sourceColumn: units
+
+	partition LateInbound = m
+		mode: import
+		source =
+				let
+					Conn = "driver={InterSystems IRIS ODBC35};server=" & IrisHost & ";port=" & Text.From(IrisPort) & ";database=SC",
+					Source = Odbc.Query(Conn, "SELECT * FROM BasketLoop_BI.LateInbound"),
+					Typed = Table.TransformColumnTypes(Source, {{"shipmentId", type text}, {"truck", type text}, {"supplierId", type text}, {"supplier", type text}, {"eta", type datetime}, {"requested", type datetime}, {"lateness", type text}, {"daysPastEta", type number}, {"daysAfterRequested", type number}, {"component", type text}, {"componentName", type text}, {"units", Int64.Type}}),
+					WithOrder = Table.AddColumn(Typed, "LatenessOrder", each if [lateness] = "Both" then 1 else if [lateness] = "Past ETA only" then 2 else 3, Int64.Type)
+				in
+					WithOrder
+
+	annotation PBI_ResultType = Table
+

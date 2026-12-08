@@ -1,0 +1,85 @@
+table CallFirst
+	lineageTag: 149d3fe9-3e02-524b-ab5a-1dd5ac234670
+
+	column component
+		dataType: string
+		lineageTag: c956cecd-90c2-5462-940b-b14a92783d0f
+		summarizeBy: none
+		sourceColumn: component
+
+	column componentName
+		dataType: string
+		lineageTag: 92a6c44a-7f81-5bc0-9901-59124a68c8f2
+		summarizeBy: none
+		sourceColumn: componentName
+
+	column unitsShortToday
+		dataType: int64
+		formatString: #,0
+		lineageTag: 86ac6254-bdc7-5060-8e19-024dd987ef00
+		summarizeBy: max
+		sourceColumn: unitsShortToday
+
+	column shipmentId
+		dataType: string
+		lineageTag: 6a6fbd1a-387e-5261-ac19-dc3a9f28c0ff
+		summarizeBy: none
+		sourceColumn: shipmentId
+
+	column truck
+		dataType: string
+		lineageTag: 4e825874-952e-5d6c-a62f-be2d78659d50
+		summarizeBy: none
+		sourceColumn: truck
+
+	column supplier
+		dataType: string
+		lineageTag: 18ca600a-e1ad-5d9b-861a-0356cfc3f1ac
+		summarizeBy: none
+		sourceColumn: supplier
+
+	column eta
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn
+		lineageTag: 75736717-eaa5-5630-8034-5abb67879d4e
+		summarizeBy: none
+		sourceColumn: eta
+
+	column unitsOnTruck
+		dataType: int64
+		formatString: #,0
+		lineageTag: 9c0bbabc-b4f5-5aae-9d78-1c1b70826c40
+		summarizeBy: sum
+		sourceColumn: unitsOnTruck
+
+	column callFirst
+		dataType: string
+		lineageTag: 2c154787-970c-5ba6-a659-0e5121c51705
+		summarizeBy: none
+		sourceColumn: callFirst
+
+	column expectedArrival
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn
+		lineageTag: 588f25fd-1e44-5802-a553-647834d579f7
+		summarizeBy: none
+		sourceColumn: expectedArrival
+
+	column samDecision
+		dataType: string
+		lineageTag: ddc0b20a-6c35-5121-ac4f-f5b0db269e19
+		summarizeBy: none
+		sourceColumn: samDecision
+
+	partition CallFirst = m
+		mode: import
+		source =
+				let
+					Conn = "driver={InterSystems IRIS ODBC35};server=" & IrisHost & ";port=" & Text.From(IrisPort) & ";database=SC",
+					Source = Odbc.Query(Conn, "SELECT * FROM BasketLoop_BI.CallFirst"),
+					Typed = Table.TransformColumnTypes(Source, {{"component", type text}, {"componentName", type text}, {"unitsShortToday", Int64.Type}, {"shipmentId", type text}, {"truck", type text}, {"supplier", type text}, {"eta", type datetime}, {"unitsOnTruck", Int64.Type}, {"callFirst", type text}, {"expectedArrival", type datetime}, {"samDecision", type text}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table
+

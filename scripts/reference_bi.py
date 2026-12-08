@@ -1,4 +1,4 @@
-"""Independent reference for the external BI views (BasketLoop.Setup.BI, Metabase dashboard "Inbound: who to call").
+"""Independent reference for the external BI views (BasketLoop.Setup.BI, Power BI report "Inbound: who to call").
 
 Definitions (same as the SQL views, on the CSVs of the dataset as installed, before any decision in the Brief):
 - data snapshot = the last delivery date of the dataset (Friday 2026-12-11 09:00); no system date is used;

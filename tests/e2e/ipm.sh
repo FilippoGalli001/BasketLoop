@@ -67,7 +67,6 @@ ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)
 ok "Brief page at /csp/basketloop/index.html" "$(curl -s "$B/csp/basketloop/index.html" | title)" "<title>BasketLoop</title>"
 ok "Brief API without a password" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/basketloop/v1/brief")" 401
 ok "IRIS BI dashboard of the page" "$(curl -s -u SuperUser:SYS "$B/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
-ok "no Metabase link without the bi profile (bi.json)" "$(curl -s -o /dev/null -w '%{http_code}' "$B/brief/bi.json")" 404
 
 [ "${KEEP:-0}" = 1 ] && echo "containers kept: sco-ipmtest, sco-ipmtest-webgateway ($B)" || $DC down -v > /dev/null 2>&1
 [ "$FAIL" = 0 ] && echo "IPM E2E PASSED" || echo "IPM E2E FAILED"
