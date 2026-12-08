@@ -31,6 +31,11 @@ services:
       - type: bind
         source: ./webgateway
         target: /webgateway-shared
+      # One Apache process, so that the connection limit of CSP.ini works (see the file).
+      - type: bind
+        source: ./webgateway/apache-mpm-worker.conf
+        target: /etc/apache2/mods-available/mpm_worker.conf
+        read_only: true
     depends_on:
       sco:
         condition: service_healthy

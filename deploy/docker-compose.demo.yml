@@ -1,0 +1,36 @@
+# Online demo: Caddy in front (deploy/Caddyfile); the IRIS superserver and the web gateway listen on 127.0.0.1 only.
+# Used on top of the main file, by deploy/nightly-reset.sh:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.demo.yml ...
+# .env on the server: BL_DEMO_SITE (host name, for HTTPS), BL_DEMO_PASSWORD (sam), BL_ADMIN_PASSWORD (SuperUser,
+# _SYSTEM, Admin). For a local test, BL_DEMO_HTTP_PORT and BL_DEMO_HTTPS_PORT move Caddy off 80 and 443.
+# "!override" replaces the port lists of the main file instead of adding to them (Compose 2.24.4 or later).
+services:
+  sco:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${BL_SUPERSERVER_PORT:-1972}:1972"
+
+  webgateway:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${BL_WEB_PORT:-52773}:80"
+
+  caddy:
+    image: caddy:2.11.9
+    container_name: basketloop-caddy
+    restart: unless-stopped
+    ports:
+      - "${BL_DEMO_HTTP_PORT:-80}:80"
+      - "${BL_DEMO_HTTPS_PORT:-443}:443"
+    environment:
+      - BL_DEMO_SITE=${BL_DEMO_SITE:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - webgateway
+
+volumes:
+  caddy-data:
+  caddy-config:

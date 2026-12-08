@@ -120,6 +120,9 @@ ClassMethod Scenario(pId As %String) As %DynamicObject
 	set r = ##class(SC.Core.Analytics.SAM.samAPI.impl).GetScenarioAnalysisById(pId)
 	quit:'$isobject(r) out
 	set out.status = r.status
+	// While the analysis runs there is no report yet: GET /brief answered 500 for a few seconds after every Reset
+	// (<INVALID OREF>, seen on 8/12 in the load test of the online demo).
+	quit:'$isobject(r.report) out
 	set iter = r.report.%GetIterator()
 	while iter.%GetNext(, .item) {
 		set rule = ##class(SC.Core.Analytics.SAM.samAPI.impl).GetTransformationRuleByName(item.transformationRuleName)

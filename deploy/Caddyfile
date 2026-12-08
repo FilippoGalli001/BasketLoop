@@ -1,0 +1,23 @@
+# Online demo: the only way in from outside. Caddy passes to the web gateway only the paths the demo uses and answers
+# 404 itself to everything else, so IRIS never sees those requests: no Management Portal, no SCO or IRIS APIs (their
+# 403 would put IRIS in "alert"), no other page of the dashboard's web app. The dashboard's paths were measured with
+# Chrome (python -P deploy/loadtest.py <url> paths, 8/12): its own page, two class pages and static files, all under
+# /csp/basketloop. Checked by deploy/loadtest.py (s3, s4).
+#
+# BL_DEMO_SITE: the host name on the VPS (for example 1-2-3-4.sslip.io: Caddy gets a certificate and serves HTTPS);
+# ":80" by default, plain HTTP, as in the local test.
+{$BL_DEMO_SITE::80} {
+	log
+	route {
+		# Never forward a path that the web server behind could resolve somewhere else.
+		@sneaky path_regexp (?i)(\.\.|%2e|%2f|%5c)
+		respond @sneaky 404
+
+		redir / /brief/ 302
+
+		@allowed path_regexp ^/(brief(/.*)?|api/basketloop/v1/.*|csp/basketloop/(_DeepSee\.UserPortal\.DashboardViewer\.zen|(%|%25)CSP\.Broker\.cls|(%|%25)ZEN\.SVGComponent\.svgPage\.cls|[A-Za-z0-9_]+\.(js|css)|(deepsee|images|portal)/[A-Za-z0-9_]+\.(png|svg|ico)))$
+		reverse_proxy @allowed webgateway:80
+
+		respond 404
+	}
+}

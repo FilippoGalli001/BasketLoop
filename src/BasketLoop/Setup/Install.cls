@@ -392,6 +392,25 @@ ClassMethod DemoUser(pPassword As %String) As %Status
 	quit ##class(Security.Users).Modify(..#SAMUSER, .props)
 }
 
+/// Online demo only (deploy/nightly-reset.sh): a new password for the predefined accounts with wide privileges, which
+/// in the image all have SYS: SuperUser and _SYSTEM (%All), Admin (%Manager). Through the demo's proxy the BasketLoop
+/// API and the dashboard viewer are reachable from outside, so these passwords must change on every new container,
+/// before the proxy takes traffic. CSPSystem and UnknownUser hold no role.
+ClassMethod DemoAdminPassword(pPassword As %String) As %Status
+{
+	quit:$length(pPassword)<16 $$$ERROR($$$GeneralError, "The admin password needs at least 16 characters")
+	new $namespace
+	set $namespace = "%SYS"
+	set sc = $$$OK
+	for user = "SuperUser", "_SYSTEM", "Admin" {
+		kill props
+		set props("Password") = pPassword, props("ChangePassword") = 0
+		set sc = ##class(Security.Users).Modify(user, .props)
+		quit:'sc
+	}
+	quit sc
+}
+
 /// Remove the demo user (its role stays, it holds no user).
 ClassMethod RemoveDemoUser() As %Status
 {
@@ -411,6 +430,9 @@ ClassMethod WebApp() As %Status
 	set $namespace = "%SYS"
 	set props("NameSpace") = "SC", props("Path") = dir, props("DeepSeeEnabled") = 1, props("CSPZENEnabled") = 1
 	set props("AutheEnabled") = 32, props("IsNameSpaceDefault") = 0, props("Description") = "BasketLoop page and IRIS BI"
+	// Idle dashboard sessions end after 5 minutes (default 15): each CSP session holds a license unit of the
+	// Community Edition (measured 7/12), and the online demo serves several visitors at once.
+	set props("Timeout") = 300
 	if ##class(Security.Applications).Exists(..#WEBAPP) {
 		set sc = ##class(Security.Applications).Modify(..#WEBAPP, .props)
 	} else {

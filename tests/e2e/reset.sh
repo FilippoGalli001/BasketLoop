@@ -56,6 +56,11 @@ ok "after the decisions: lines reserved" "$(sql "SELECT COUNT(DISTINCT salesOrde
 ok "after the decisions: issues closed" "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))")" 4
 ok "a closed issue cannot be decided again" "$(decide LotsAtRiskToday 1)" 409
 ok "reset" "$(curl -s -o /dev/null -w "%{http_code}" -u SuperUser:SYS -X POST "$A/reset")" 200
+# While SCO analyses the issues again the page reads /brief every 3 s: every answer must be 200 (on 8/12 it was 500 for
+# about 6 s, <INVALID OREF> in Brief.Scenario while the Scenario Analysis had no report yet).
+codes=$(for i in $(seq 1 40); do curl -s -o /dev/null -w "%{http_code}
+" -u SuperUser:SYS "$A/brief"; sleep 1; done | sort -u | paste -sd ' ' -)
+ok "after reset: GET /brief while SCO analyses (HTTP codes in 40 s)" "$codes" 200
 state "after reset"
 ok "after reset: decide the shortage (option B)" "$(decide ShortageToday 2)" 202
 sleep 20
