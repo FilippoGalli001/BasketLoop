@@ -144,8 +144,15 @@ print(f"### Allocation of today's candy canes ({len(lines_today)} lines due by M
       f"{need['PART001']} wanted, {avail['PART001']} shippable)\n")
 print("| Rule | Baskets | Margin | Late baskets left out |")
 print("|---|---:|---:|---:|")
+res = {}
 for name, label in (("FirstCome", "First come, first served (order date)"),
                     ("OldestFirst", "A: oldest requested ship date first"),
                     ("MostBaskets", "B: most baskets, then most margin")):
     i = alloc.impact(lines_today, alloc.POLICIES[name](lines_today, avail))
+    res[name] = i
     print(f"| {label} | {i['baskets']} | {money(i['margin'])} | {i['late_left_out']} |")
+fc, a, b = res["FirstCome"], res["OldestFirst"], res["MostBaskets"]
+print(f"\nA against first come: {fc['late_left_out'] - a['late_left_out']} fewer late baskets left out, "
+      f"{a['baskets'] - fc['baskets']} baskets and {money(a['margin'] - fc['margin'])} margin of difference. "
+      f"B against A: {b['baskets'] - a['baskets']} more baskets, {money(b['margin'] - a['margin'])} more margin, "
+      f"{b['late_left_out'] - a['late_left_out']} more late baskets left out.")
