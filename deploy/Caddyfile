@@ -13,7 +13,10 @@
 		@sneaky path_regexp (?i)(\.\.|%2e|%2f|%5c)
 		respond @sneaky 404
 
-		redir / /brief/ 302
+		# Straight to the page: the web gateway's own redirect for /brief/ is absolute and says http, because Apache
+		# does not know that the visitor came in over HTTPS (one plain-HTTP hop, 11/12).
+		@home path / /brief /brief/
+		redir @home /brief/index.html 302
 
 		@allowed path_regexp ^/(brief(/.*)?|api/basketloop/v1/.*|csp/basketloop/(_DeepSee\.UserPortal\.DashboardViewer\.zen|(%|%25)CSP\.Broker\.cls|(%|%25)ZEN\.SVGComponent\.svgPage\.cls|[A-Za-z0-9_]+\.(js|css)|(deepsee|images|portal)/[A-Za-z0-9_]+\.(png|svg|ico)))$
 		reverse_proxy @allowed webgateway:80
