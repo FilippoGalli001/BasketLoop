@@ -106,7 +106,7 @@ echo "== 4. sam resets again"
 ok "reset as sam" "$(curl -s -o /dev/null -w '%{http_code}' -u "$SAM" -X POST "$A/reset")" 200
 ok "issues waiting for Sam" "$(waiting 4)" 4
 ok "reservations" "$(sql "SELECT COUNT(*) FROM SC_Data.Reservation")" 0
-ok "KPIs" "$(brief "print(' '.join(str(k['value']) for k in d['kpis']))")" "51.2 150 40.4 62.4"
+ok "KPIs" "$(brief "print(' '.join(str(k['value']) for k in d['kpis']))")" "51.2 134 40.4 62.4"
 
 echo "== 5. license"
 ok "no License limit exceeded during the run" "$(limits)" "$LIMITS0"

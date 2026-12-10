@@ -8,12 +8,12 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
 <cube xmlns="http://www.intersystems.com/deepsee" name="BLOrderCube" displayName="BasketLoop sales orders" sourceClass="SC.Data.SalesOrder" countMeasureName="%COUNT" defaultListing="Orders">
   <dimension name="lateness" displayName="Against the business date" type="data" hasAll="false">
     <hierarchy name="H1">
-      <level name="lateness" displayName="Lateness" sourceExpression="##class(BasketLoop.Cube.Util).OrderLateness(%source.orderStatus,%source.requestedShipDate)" />
+      <level name="lateness" displayName="Lateness" sourceExpression="##class(BasketLoop.Cube.Util).OrderLateness(%source.orderStatus,%source.requestedShipDate,%source.uid)" />
     </hierarchy>
   </dimension>
   <dimension name="daysLate" displayName="Days late" type="data" hasAll="false">
     <hierarchy name="H1">
-      <level name="bucket" displayName="Days late" sourceExpression="##class(BasketLoop.Cube.Util).LateBucket(%source.orderStatus,%source.requestedShipDate)" />
+      <level name="bucket" displayName="Days late" sourceExpression="##class(BasketLoop.Cube.Util).LateBucket(%source.orderStatus,%source.requestedShipDate,%source.uid)" />
     </hierarchy>
   </dimension>
   <dimension name="orderStatus" displayName="Order status" type="data" hasAll="false">

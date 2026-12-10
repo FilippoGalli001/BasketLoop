@@ -36,9 +36,25 @@ Method TestInventory()
 Method TestLateOrders()
 {
 	do $$$AssertStatusOK(..Grid("LateOrders", .g), "MDX runs")
-	do $$$AssertEquals(g("1-3 days", "Orders"), 43, "1-3 days late")
-	do $$$AssertEquals(g("4-7 days", "Orders"), 74, "4-7 days late")
-	do $$$AssertEquals(g("8+ days", "Orders"), 33, "8+ days late")
+	do $$$AssertEquals(g("1-3 days", "Orders"), 40, "1-3 days late")
+	do $$$AssertEquals(g("4-7 days", "Orders"), 66, "4-7 days late")
+	do $$$AssertEquals(g("8+ days", "Orders"), 28, "8+ days late")
+}
+
+/// A PartialShip order whose every line is shipped is not late (7d40f396: requested 10 Dec, nothing left to ship);
+/// an order with units still to ship and an earlier requested date is.
+Method TestLateNeedsUnitsToShip()
+{
+	set stale = "7d40f396-2a04-4dac-8475-3f7859ff2f95"
+	&sql(SELECT orderStatus, requestedShipDate INTO :status, :rsd FROM SC_Data.SalesOrder WHERE uid = :stale)
+	do $$$AssertEquals(SQLCODE_" "_status, "0 PartialShip", "The order is there with a PartialShip header")
+	do $$$AssertEquals(##class(BasketLoop.Cube.Util).LeftToShip(stale), 0, "Nothing left to ship")
+	do $$$AssertEquals(##class(BasketLoop.Cube.Util).OrderLateness(status, rsd, stale), "Done", "Not late")
+	&sql(SELECT TOP 1 o.uid INTO :late FROM SC_Data.SalesOrder o WHERE o.orderStatus = 'Open' AND o.requestedShipDate < '2026-12-14')
+	do $$$AssertEquals(SQLCODE, 0, "An open order requested before Monday")
+	do $$$AssertTrue(##class(BasketLoop.Cube.Util).LeftToShip(late) > 0, "Units left to ship")
+	&sql(SELECT orderStatus, requestedShipDate INTO :status, :rsd FROM SC_Data.SalesOrder WHERE uid = :late)
+	do $$$AssertEquals(##class(BasketLoop.Cube.Util).OrderLateness(status, rsd, late), "Late", "Late")
 }
 
 Method TestRevenue()
@@ -84,7 +100,7 @@ Method TestKpis()
 	do $$$AssertEquals(v.value, 52, "% expiring inventory as SCO shows it (rounded up)")
 	do $$$AssertEquals(v.details.rawValue, 353923, "Value with 21 days or less")
 	do $$$AssertEquals(v.details.baseValue, 691458.25, "Value of all lots")
-	do $$$AssertEquals(..KpiValue("LateSalesOrders"), 150, "Late sales orders")
+	do $$$AssertEquals(..KpiValue("LateSalesOrders"), 134, "Late sales orders (16 PartialShip headers have nothing left to ship)")
 	do $$$AssertEquals($fnumber(..KpiValue("ShippedRevenue"), "", 2), "315647.55", "Shipped revenue")
 }
 

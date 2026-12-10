@@ -62,11 +62,13 @@ ClassMethod ProductCategory(pProductId As %String) As %String
 }
 
 /// Time window of a humidity reading relative to the business clock: Past, Next72h or Later.
-/// Sales order against the business date: Late (Open or PartialShip, requested ship date before today), DueToday,
-/// Upcoming, or Done (shipped or closed).
-ClassMethod OrderLateness(pStatus As %String, pRequestedShipDate As %String) As %String
+/// Sales order against the business date: Late (Open or PartialShip, units still to ship, requested ship date before
+/// today), DueToday, Upcoming, or Done (shipped or closed). 16 CrunchCo orders keep a PartialShip header although every
+/// line is shipped: with nothing left to ship they are Done.
+ClassMethod OrderLateness(pStatus As %String, pRequestedShipDate As %String, pOrderId As %String) As %String
 {
 	quit:'$listfind($listbuild("Open", "PartialShip"), pStatus) "Done"
+	quit:..LeftToShip(pOrderId)<=0 "Done"
 	set days = ..DaysLate(pRequestedShipDate)
 	quit $select(days>0:"Late", days=0:"DueToday", 1:"Upcoming")
 }
@@ -80,11 +82,22 @@ ClassMethod DaysLate(pRequestedShipDate As %String) As %Integer
 }
 
 /// Bucket of days late for a late order: "1-3 days", "4-7 days", "8+ days"; "Not late" otherwise.
-ClassMethod LateBucket(pStatus As %String, pRequestedShipDate As %String) As %String
+ClassMethod LateBucket(pStatus As %String, pRequestedShipDate As %String, pOrderId As %String) As %String
 {
-	quit:..OrderLateness(pStatus, pRequestedShipDate)'="Late" "Not late"
+	quit:..OrderLateness(pStatus, pRequestedShipDate, pOrderId)'="Late" "Not late"
 	set days = ..DaysLate(pRequestedShipDate)
 	quit $select(days<=3:"1-3 days", days<=7:"4-7 days", 1:"8+ days")
+}
+
+/// Units of a sales order still to ship: per line, ordered quantity minus the quantity of its shipment lines (never
+/// below zero), summed over the lines. Same residual as BasketLoop.Reservations.OpenLines.
+ClassMethod LeftToShip(pOrderId As %String) As %Numeric
+{
+	quit:pOrderId="" 0
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.quantity - COALESCE((SELECT SUM(s.quantityShipped) FROM SC_Data.SalesShipmentLine s WHERE s.salesOrderLineId = l.uid), 0) AS residual FROM SC_Data.SalesOrderLine l WHERE l.salesOrderId = ?", pOrderId)
+	set n = 0
+	while rs.%Next() { set:rs.residual>0 n = n + rs.residual }
+	quit n
 }
 
 /// Unit price of a sales order line: line value / line quantity (0 for a line without quantity).

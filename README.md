@@ -41,15 +41,15 @@
 
 ### Option 2 — Local Docker (three commands)
 
-Requires Docker with Compose v2 and internet access during the build (IPM and the CrunchCo CSVs are downloaded). Once the issues are ready, the two containers use 632 MiB (IRIS) and 40 MiB (web gateway) of memory (`scripts/benchmark.sh`). Tested on Docker Desktop for Windows. `[TODO: Linux, on the online demo server]`
+Requires Docker with Compose v2.1.1 or later, about 8 GB of free disk (`docker images` on Docker Desktop: 6.93 GB for the BasketLoop image, which includes SCO's, and 0.48 GB for the web gateway), free ports 52773 and 1972, and internet access during the build (IPM and the CrunchCo CSVs are downloaded). Once the issues are ready, the two containers use 632 MiB (IRIS) and 40 MiB (web gateway) of memory (`scripts/benchmark.sh`). Tested on Docker Desktop for Windows. `[TODO: Linux, on the online demo server]`
 
 ```bash
 git clone https://github.com/FilippoGalli001/BasketLoop.git
 cd BasketLoop
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
-Wait about 30 seconds after startup for SCO to finish analysing the four Monday issues, then open **`http://localhost:52773/brief/`** and sign in with **`SuperUser` / `SYS`**.
+`--wait` (Docker Compose v2.1.1 or later) returns once both containers are healthy. The four Monday issues reach Sam about 20 seconds later, while SCO analyses them; open **`http://localhost:52773/brief/`** and sign in with **`SuperUser` / `SYS`**.
 
 Power BI report (Windows, Power BI Desktop): [`bi/BasketLoop-Inbound.pbix`](bi/BasketLoop-Inbound.pbix) opens and filters **without any driver**, with the data of a fresh start already inside. The ODBC driver is needed only to **Refresh** from your running instance: *InterSystems IRIS ODBC35* (64-bit) from the [InterSystems components download page](https://downloads.intersystems.com/components), or, without an InterSystems account, from the courtesy copy in [`intersystems-community/iris-driver-distribution`](https://github.com/intersystems-community/iris-driver-distribution/tree/main/ODBC/windows). Open `bi/BasketLoop-Inbound.pbix`, verify **Transform data → Edit parameters** (`IrisHost` `127.0.0.1`, `IrisPort` `1972` or your `BL_SUPERSERVER_PORT`), then click **Refresh**; when prompted for credentials, choose **Database** and enter `bi` / `bi-readonly`.
 
@@ -59,7 +59,7 @@ The sentence at the top of the page is built from the live state. After `Reset d
 
 1. **Read the four KPIs at the top:** they come from SCO KPIs evaluated on the **business clock** (Monday 14 Dec 2026, 07:30; dataset snapshot is Friday 11 Dec 2026):
    - **51.2%** expiring inventory (`$353,923.00` of `$691,458.25` with ≤21 days of shelf life; SCO's integer KPI rounds this up to `52`),
-   - **150** late sales orders (`$14,422.12` past requested ship date),
+   - **134** late sales orders (open or partly shipped, units still to ship, requested ship date before Monday; order value `$13,622.28`; 16 more orders still say `PartialShip` although every line has shipped, so they are not counted),
    - **40.4%** supplier late deliveries vs promised date (`673` of `1,667` delivered shipments; SCO rounds up to `41`),
    - **62.4% RH** peak zone humidity in the next 72 hours (racks by the loading doors).
 2. **Make decisions on Sam's four SCO issue cards:**
@@ -109,7 +109,7 @@ The sentence at the top of the page is built from the live state. After `Reset d
 | --- | --- |
 | **Complexity** | Full native SCO closed loop: 4 custom objects created via `scmodel`, 5 custom analytics cubes, 11 Business KPIs (4 issue-generating), 11 Production hosts, 4 BPL issue-analysis processes, Scenario Analysis (SAM) template with Embedded Python (`numpy`) optimization and live call action, Workflow approvals, self-closing `noLongerValid` issues + episode rollover working around SCO bug #9, automatic `/docs` via `%Projection.AbstractProjection` (`DPI-I-767`), and a Power BI report over ODBC on read-only SQL views. |
 | **Clarity of Instructions** | Identical TL;DR on GitHub and Open Exchange, 3-command Docker start, documented IPM install in `%SYS` with explicit verification steps, and a 2-minute judge walkthrough above. |
-| **Developer Experience** | Zero API keys needed; CrunchCo CSVs fetched automatically from a pinned commit with SHA-256 verification (`data/crunchco.sha256`); interactive `/docs` explorer; **68** `%UnitTest` methods + **11** end-to-end test scripts (`tests/e2e/*.sh`); every public number backed by versioned scripts (`scripts/measure.py`, `scripts/reference_*.py`, `scripts/benchmark.sh`). |
+| **Developer Experience** | Zero API keys needed; CrunchCo CSVs fetched automatically from a pinned commit with SHA-256 verification (`data/crunchco.sha256`); interactive `/docs` explorer; **69** `%UnitTest` methods + **11** end-to-end test scripts (`tests/e2e/*.sh`); every public number backed by versioned scripts (`scripts/measure.py`, `scripts/reference_*.py`, `scripts/benchmark.sh`). |
 | **Applicability** | BOM-driven assemble-to-order model using real unit costs (`purchaseOrderLines`) and basket prices (`salesOrderLines`) from the dataset; `BasketLoop.Rest.AutoDocs` + `AutoDocsProjection` works on any `%CSP.REST` class in IRIS. |
 | **Usability** | One Monday morning screen: a sentence that sums up the live state, 4 aggregate decisions instead of 27 per-shipment alerts, the baskets with their BOM, a 72-hour humidity chart, a printable pick list by lot (with line-level toggle), per-card progress while SCO applies choices, light and dark themes, and one-click `Reset demo`. |
 
@@ -202,7 +202,7 @@ One run of `bash scripts/benchmark.sh --build` on Docker with 16 CPUs and 7.2 Gi
 ```bash
 git clone https://github.com/FilippoGalli001/BasketLoop.git
 cd BasketLoop
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 During the build, [`scripts/fetch_dataset.sh`](scripts/fetch_dataset.sh) downloads the 17 CrunchCo CSVs from commit `90f15b90705043aab2cd79092db925acc3604a62` of [`isc-chlangle/sc-developer-contest-setup`](https://github.com/isc-chlangle/sc-developer-contest-setup), checks every file against [`data/crunchco.sha256`](data/crunchco.sha256), loads the dataset (including `BOM.csv`), builds all 13 cubes (8 SCO + 5 business-clock), configures the Production, Scenario Analysis template, 11 KPIs, IRIS BI dashboard, and `/docs`.
@@ -261,7 +261,7 @@ zn "SC"
 zpm "list"
 // 2. Run the unit tests of the package
 zpm "test basketloop"
-// Expected: "Methods: 68 total, 68 passed, 0 failed"
+// Expected: "Methods: 69 total, 69 passed, 0 failed"
 ```
 
 And from the shell (adjust host/port to your SCO web gateway):
@@ -279,10 +279,24 @@ Expected: `7c6c1fec-05e8-4c04-864c-c1be8d6d942e` (`93` free units, pick by `2026
 
 ## Testing and reproducibility
 
-- **Unit tests (68 methods):** [`tests/run.script`](tests/run.script) (or `zpm "test basketloop"`), covering allocation (`Allocation`), reservations & no-double-count (`Reservations`), next-expiring lot API (`Lots`), the baskets view and the 72-hour humidity series (`Baskets`), dock arrivals, risk episodes and issues closed by mistake (`Dock`), humidity psychrometrics (`Humidity`), IRIS BI pivots & KPIs (`Dashboard`), BI SQL views & least-privilege `bi` user (`BI`), automatic `/docs` on both spec-first and legacy `%CSP.REST` classes (`AutoDocs`), and setup invariants (`Setup`). They run on the live data, each test in a transaction that is rolled back, so run them on a fresh container or after `Reset demo`; while they run, the risk and weather services pause.
+- **Unit tests (69 methods):** [`tests/run.script`](tests/run.script) (or `zpm "test basketloop"`), covering allocation (`Allocation`), reservations & no-double-count (`Reservations`), next-expiring lot API (`Lots`), the baskets view and the 72-hour humidity series (`Baskets`), dock arrivals, risk episodes and issues closed by mistake (`Dock`), humidity psychrometrics (`Humidity`), IRIS BI pivots & KPIs (`Dashboard`), BI SQL views & least-privilege `bi` user (`BI`), automatic `/docs` on both spec-first and legacy `%CSP.REST` classes (`AutoDocs`), and setup invariants (`Setup`). They run on the live data, each test in a transaction that is rolled back, so run them on a fresh container or after `Reset demo`; while they run, the risk and weather services pause.
 - **End-to-end scripts (11 scripts in [`tests/e2e/`](tests/e2e/)):** `flows.sh` (both Monday paths + Tuesday episode rollover), `api.sh` (Task 2 + AutoDocs), `humidity.sh`, `dashboard.sh`, `reset.sh` (including 40 consecutive `GET /brief` checks after Reset), `start.sh` (5 fresh starts in a row, each with the 4 issues waiting for Sam), `livetests.sh` (the unit tests on the running app leave Sam's issues alone), `ipm.sh` (the IPM install of the Quick start on a fresh SCO CE container), `baskets.sh` (`/baskets` and `/humidity` against `scripts/reference_baskets.py` and `scripts/reference_humidity.py`, then a decision), `sam.sh` (the demo user: what he cannot open, then the whole loop including reservations as `sam` with the same results as `SuperUser`) and `bi.sh` (the three views read as `bi` through the superserver and through the ODBC driver of the Power BI report, against `scripts/reference_bi.py`, including the supplier filter; the Power BI project files and the `.pbix`).
 - **Online demo hardening & load test ([`deploy/`](deploy/)):** [`deploy/Caddyfile`](deploy/Caddyfile) allows only the demo routes (returning `404` before IRIS for Management Portal, SCO/IRIS APIs, and traversal encodings), [`deploy/docker-compose.demo.yml`](deploy/docker-compose.demo.yml) binds the superserver and web gateway to `127.0.0.1` only, [`deploy/nightly-reset.sh`](deploy/nightly-reset.sh) recreates the `sco` container nightly and changes the `SuperUser`/`_SYSTEM`/`Admin` passwords from the image's default before opening Caddy, and [`webgateway/apache-mpm-worker.conf`](webgateway/apache-mpm-worker.conf) + [`webgateway/CSP.ini`](webgateway/CSP.ini) keep Community Edition connections capped at 6 (verified by [`deploy/loadtest.py`](deploy/loadtest.py) under 5 concurrent visitors and 12 uncached dashboard sessions with zero `License limit exceeded` errors).
 - **Reference scripts ([`scripts/`](scripts/)):** run `bash scripts/fetch_dataset.sh` once locally, then run `scripts/measure.py` and `scripts/reference_*.py` to reproduce every number independently of IRIS.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `Bind for 0.0.0.0:52773 failed: port is already allocated` | Another IRIS or SCO container uses the port. Stop it, or set other ports in `.env` (`BL_WEB_PORT`, `BL_SUPERSERVER_PORT`) and use them in the URLs. |
+| `unknown flag: --wait` | Docker Compose is older than v2.1.1. Update Docker, or run `docker compose up -d --build` and wait until `docker compose ps` shows both containers `healthy`. |
+| The build stops while downloading the CrunchCo CSVs, or on a SHA-256 mismatch | The build fetches them from `raw.githubusercontent.com` ([`scripts/fetch_dataset.sh`](scripts/fetch_dataset.sh)). Check the network or proxy of Docker builds and build again. |
+| `401 Unauthorized` with `SuperUser` / `SYS` | The image ships these passwords expired; the build clears the flag. On an instance you installed yourself (IPM), see [Quick start B](#b-ipm-zpm-package-on-a-clean-sco-ce-20261-instance). |
+| Pages answer `503`, IRIS logs `License limit exceeded` | The Community Edition license has 8 units. Many new browser sessions on the Management Portal or the IRIS BI portal can use them up. `docker compose restart sco` frees them. |
+| The Brief shows fewer than four decisions right after a start or `Reset demo` | SCO raises and analyses the issues from its per-minute task: wait about 30 seconds and reload. |
+| Start from scratch | `docker compose down`, then `docker compose up -d --build --wait`. |
 
 ---
 
@@ -301,6 +315,7 @@ Expected: `7c6c1fec-05e8-4c04-864c-c1be8d6d942e` (`93` free units, pick by `2026
 
 - **BasketLoop** (internal package `BasketLoop.*`): [MIT License](LICENSE), Copyright (c) 2026 Filippo Galli.
 - **AI assistance:** AI coding assistants (Claude and Gemini) helped draft code, tests, and design reviews; I chose the problem and architecture, verified every SCO and IRIS API on the real container, and reviewed every change.
+- **Web gateway configuration:** [`webgateway/CSP.conf`](webgateway/CSP.conf) and [`webgateway/CSP.ini`](webgateway/CSP.ini) start from the files in [`intersystems-community/sco-community-setup-example`](https://github.com/intersystems-community/sco-community-setup-example) (commit `6e01194`), MIT License, Copyright (c) 2026 InterSystems Developer Community ([`webgateway/LICENSE-sco-community-setup-example`](webgateway/LICENSE-sco-community-setup-example)); I added the Brief page alias and the connection limits.
 - **CrunchCo contest dataset:** [`isc-chlangle/sc-developer-contest-setup`](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit `90f15b90705043aab2cd79092db925acc3604a62`), MIT License, Copyright (c) 2026 InterSystems Corporation.
 - **Weather data:** [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Power BI report:** made with Microsoft Power BI Desktop, which is not shipped with BasketLoop; `bi/powerbi/BasketLoopInbound.Report/StaticResources/SharedResources/BaseThemes/CY26SU02.json` is Power BI's built-in base theme, saved by Power BI Desktop with the project.

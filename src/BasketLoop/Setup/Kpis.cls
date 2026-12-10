@@ -91,7 +91,7 @@ XData Definitions [ MimeType = application/json ]
   {
     "name": "LateSalesOrders",
     "label": "Late sales orders",
-    "description": "Open or partly shipped store orders whose requested ship date is before the business date",
+    "description": "Open or partly shipped store orders with units still to ship and a requested ship date before the business date",
     "type": "DeepSee",
     "baseObject": "SalesOrder",
     "status": "Active",

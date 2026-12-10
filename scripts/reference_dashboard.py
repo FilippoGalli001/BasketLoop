@@ -5,8 +5,9 @@ Definitions (same as the cubes BLInventoryCube, BLOrderCube, BLRevenueCube and t
   expires within 21 days, Shippable otherwise, Empty if its quantity is 0; stock value = quantity x unit cost
   (purchase order line value / quantity, first line of the component);
 - % expiring inventory = value of Under21Days lots / value of all lots;
-- a sales order is late if it is Open or PartialShip and its requested ship date is before the business date; days
-  late = business date - requested ship date;
+- a sales order is late if it is Open or PartialShip, has units still to ship (per line, ordered quantity minus the
+  shipped quantity of its shipment lines, never below zero) and its requested ship date is before the business date;
+  days late = business date - requested ship date;
 - revenue = shipped quantity x unit price of the order line (line value / line quantity), every sales shipment line;
 - supplier on time: delivered supply shipments whose delivery date is not after the committed (or requested) date.
 
@@ -42,7 +43,10 @@ print("inventory by shelf status:", {k: (int(r.lots), round(r.value, 2)) for k, 
 print(f"% expiring inventory (under 21 days, by value): {by.loc['Under21Days', 'value'] / total:.1%}")
 
 so["rsd"] = pd.to_datetime(so.RequestShipDate)
-late = so[so.Status.isin(["Open", "PartialShip"]) & (so.rsd < TODAY)].copy()
+shipped = ssl.groupby("OrderLineId").Quantity.sum()
+sol["left"] = (sol.Quantity - sol.ID.map(shipped).fillna(0)).clip(lower=0)
+so["left"] = so.ID.map(sol.groupby("OrderId").left.sum()).fillna(0)
+late = so[so.Status.isin(["Open", "PartialShip"]) & (so.left > 0) & (so.rsd < TODAY)].copy()
 late["days"] = (TODAY - late.rsd.dt.normalize()).dt.days
 buckets = pd.cut(late.days, [0, 3, 7, 10_000], labels=["1-3 days", "4-7 days", "8+ days"])
 print(f"late sales orders: {len(late)}, order value {late.OrderValue.sum():,.2f};",

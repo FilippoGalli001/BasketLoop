@@ -34,7 +34,7 @@ ok "widgets fed by a manual query" "$(echo "$PAGE" | grep -o "dataSource = 'manu
 ok "inventory data in the page" "$(echo "$PAGE" | grep -c "353923" | awk '{print ($1>0)?"yes":"no"}')" yes
 ok "revenue data in the page" "$(echo "$PAGE" | grep -c "Winter Wonderland Grand Basket" | awk '{print ($1>0)?"yes":"no"}')" yes
 ok "% expiring inventory (SCO rounds up 51.2)" "$(kpi ExpiringInventoryShare)" 52
-ok "late sales orders" "$(kpi LateSalesOrders)" 150
+ok "late sales orders" "$(kpi LateSalesOrders)" 134
 ok "shipped revenue" "$(kpi ShippedRevenue)" 315647.55
 ok "decisions widget before: lot at risk open" "$(decisions LotAtRisk Open)" 1
 UID_=$(sql "SELECT uid FROM SC_Data.Issue WHERE triggerObjectId = 'LotsAtRiskToday'")

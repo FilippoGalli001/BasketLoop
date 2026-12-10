@@ -29,7 +29,7 @@ state() {
   ok "$1: tasks in Sam's inbox (lot, truck, humidity)" "$(sql "SELECT COUNT(*) FROM EnsLib_Workflow.Worklist")" 3
   ok "$1: business clock" "$(brief "print(d['clock'])")" "2026-12-14 07:30:00"
   ok "$1: weather mode" "$(brief "print(d['weatherMode'], d['weather']['used'])")" "replay replay"
-  ok "$1: KPIs" "$(brief "print(' '.join(str(k['value']) for k in d['kpis']))")" "51.2 150 40.4 62.4"
+  ok "$1: KPIs" "$(brief "print(' '.join(str(k['value']) for k in d['kpis']))")" "51.2 134 40.4 62.4"
 }
 
 docker compose up -d --force-recreate > /dev/null 2>&1
