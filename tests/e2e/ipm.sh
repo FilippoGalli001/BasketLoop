@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end check of the IPM install of the README (section B) on a clean SCO CE instance: the base image of the
-# Dockerfile with the standard web gateway (no /brief alias of our Apache). Run from the repository root; needs internet
+# Dockerfile with the standard web gateway (no /brief alias of our Apache, the example's CSP.ini). Run from the repository root; needs internet
 # access (IPM and the CrunchCo CSVs are downloaded). It installs the committed files (git archive HEAD), as a clone
 # would have them (WORKTREE=1: the working tree instead, tracked and new files not ignored, to try changes before a
 # commit). Containers sco-ipmtest and sco-ipmtest-webgateway (web port IPM_WEB_PORT, default 52793), removed at the end
@@ -36,7 +36,7 @@ four() {
   sql "SELECT ID||' '||status||' '||NVL(resolutionType,'')||' '||NVL(resolutionUser,'')||' '||NVL(triggerObjectId,'')||' '||NVL(impactedObjectId,'')||' '||lastUpdatedTime FROM SC_Data.Issue ORDER BY ID" | sed 's/^/     issue: /'
   sql "SELECT uid||' '||riskType||' '||status||' '||computedAt FROM SC_Data.RiskItem WHERE status <> 'Resolved' ORDER BY uid" | sed 's/^/     risk: /'
 }
-waiting() { curl -s -u SuperUser:SYS "$B/api/basketloop/v1/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null; }
+waiting() { curl -s -m 30 -u SuperUser:SYS "$B/api/basketloop/v1/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null; }
 
 if [ "${WORKTREE:-0}" = 1 ]; then
   echo "installs: the working tree"; pack() { git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -T - -cf -; }
@@ -62,11 +62,11 @@ echo "     zpm test: $(echo "$out" | grep -m1 '^Methods:'); $(echo "$out" | grep
 has "zpm test: no failed method" "$out" "^Methods: .* 0 failed"
 four "after zpm test"
 
-has "README curl 1: API docs spec with DPI-I-767" "$(curl -s "$B/api/basketloop/v1/docs/openapi.json")" '"DPI-I-767"'
-ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)" "$(curl -s -u SuperUser:SYS "$B/api/basketloop/v1/lots/next?item=PART004" | python -P -c "import sys, json; d = json.load(sys.stdin); print(d['lot']['lotId'][:8], d['lot']['free'], d['lot']['pickBy'], len(d['skippedLots']))" 2>&1)" "7c6c1fec 93 2026-12-14 16:46:00 5"
-ok "Brief page at /csp/basketloop/index.html" "$(curl -s "$B/csp/basketloop/index.html" | title)" "<title>BasketLoop</title>"
-ok "Brief API without a password" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/basketloop/v1/brief")" 401
-ok "IRIS BI dashboard of the page" "$(curl -s -u SuperUser:SYS "$B/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
+has "README curl 1: API docs spec with DPI-I-767" "$(curl -s -m 30 "$B/api/basketloop/v1/docs/openapi.json")" '"DPI-I-767"'
+ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)" "$(curl -s -m 30 -u SuperUser:SYS "$B/api/basketloop/v1/lots/next?item=PART004" | python -P -c "import sys, json; d = json.load(sys.stdin); print(d['lot']['lotId'][:8], d['lot']['free'], d['lot']['pickBy'], len(d['skippedLots']))" 2>&1)" "7c6c1fec 93 2026-12-14 16:46:00 5"
+ok "Brief page at /csp/basketloop/index.html" "$(curl -s -m 30 "$B/csp/basketloop/index.html" | title)" "<title>BasketLoop</title>"
+ok "Brief API without a password" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/api/basketloop/v1/brief")" 401
+ok "IRIS BI dashboard of the page" "$(curl -s -m 30 -u SuperUser:SYS "$B/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
 
 [ "${KEEP:-0}" = 1 ] && echo "containers kept: sco-ipmtest, sco-ipmtest-webgateway ($B)" || $DC down -v > /dev/null 2>&1
 [ "$FAIL" = 0 ] && echo "IPM E2E PASSED" || echo "IPM E2E FAILED"

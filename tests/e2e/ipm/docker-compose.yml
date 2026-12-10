@@ -17,6 +17,9 @@ services:
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
       - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
     volumes:
-      # CSP.ini of the app (it reaches IRIS at host "sco"); CSP.conf without the /brief alias.
+      # CSP.ini: the file of intersystems-community/sco-community-setup-example (commit 6e01194, MIT, licence in
+      # webgateway/LICENSE-sco-community-setup-example), unchanged: the gateway a judge would have. Not the app's
+      # webgateway/CSP.ini, whose connection limits need the single Apache process of the app's compose (10/12).
+      # CSP.conf without the /brief alias.
       - ./CSP.conf:/webgateway-shared/CSP.conf:ro
-      - ../../../webgateway/CSP.ini:/webgateway-shared/CSP.ini:ro
+      - ./CSP.ini:/webgateway-shared/CSP.ini:ro
