@@ -118,7 +118,9 @@ def s3():
         status, server, _ = curl(path)
         ok(f"blocked {path}", f"{status} {server}", "404 Caddy")
     ok("blocked paths never reached the web gateway (new lines in its access log)", gateway_requests() - n0, 0)
-    ok("/ redirects to the page", curl("/")[::2], ("302", "/brief/"))
+    # Caddy redirects to the page itself, with a relative Location (no plain-HTTP hop through Apache, 10/12).
+    for path in ("/", "/brief", "/brief/"):
+        ok(f"{path} redirects to the page", curl(path)[::2], ("302", "/brief/index.html"))
     for path, user, expected in [("/brief/index.html", None, "200"), ("/brief/demo.json", None, "200"),
                                  ("/api/basketloop/v1/brief", SAM, "200"), ("/api/basketloop/v1/docs/", None, "200"),
                                  ("/api/basketloop/v1/docs/openapi.json", SAM, "200"), (DASH, None, "200"),

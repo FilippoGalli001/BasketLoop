@@ -14,7 +14,7 @@
 		respond @sneaky 404
 
 		# Straight to the page: the web gateway's own redirect for /brief/ is absolute and says http, because Apache
-		# does not know that the visitor came in over HTTPS (one plain-HTTP hop, 11/12).
+		# does not know that the visitor came in over HTTPS (one plain-HTTP hop, 10/12).
 		@home path / /brief /brief/
 		redir @home /brief/index.html 302
 
