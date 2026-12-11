@@ -5,8 +5,13 @@
 /// - a reserved line gets SalesOrderLine.status = "Reserved", and every analysis skips it.
 /// The source of truth is SC.Data.Reservation (custom object); the two standard fields mirror it so that SCO views
 /// and Scenario Analysis snapshots see the reservations too.
+/// - one reservation change at a time (lock ^BasketLoop.Reservations, taken before the checks): seen on 11/12, two
+///   POST /reservations at the same moment on one line both passed the checks and reserved the basket twice.
 Class BasketLoop.Reservations
 {
+
+/// Seconds a reservation change waits for another one to finish before it gives up with an error.
+Parameter LOCKTIMEOUT = 30;
 
 Parameter LINERESERVED = "Reserved";
 
@@ -20,10 +25,14 @@ Parameter CLEARANCE = "Clearance";
 ClassMethod ReserveLine(pLineId As %String, pDecisionType As %String, pDecisionId As %String, ByRef pPrefer, Output pPlan) As %Status
 {
 	kill pPlan
+	quit:'..Lock() ..Busy()
 	set sc = $$$OK, tl = $tlevel
 	try {
 		set line = ..OpenByUid("SC.Data.SalesOrderLine", pLineId)
 		if '$isobject(line) { $$$ThrowStatus($$$ERROR($$$GeneralError, "No order line "_pLineId)) }
+		// From disk, under the lock: %OpenId returns the copy this process already holds (the API opens the line
+		// before calling), which can predate a reservation committed by another process meanwhile (seen on 11/12).
+		$$$ThrowOnError(line.%Reload())
 		if line.status = ..#LINERESERVED { $$$ThrowStatus($$$ERROR($$$GeneralError, "Line already reserved: "_pLineId)) }
 		set residual = line.quantity - ..Shipped(pLineId)
 		if residual <= 0 { $$$ThrowStatus($$$ERROR($$$GeneralError, "Nothing left to ship on "_pLineId)) }
@@ -74,6 +83,7 @@ ClassMethod ReserveLine(pLineId As %String, pDecisionType As %String, pDecisionI
 		set sc = ex.AsStatus()
 	}
 	while $tlevel > tl { trollback 1 }
+	do ..Unlock()
 	quit sc
 }
 
@@ -152,6 +162,7 @@ ClassMethod ReleaseInvalid(Output pReleased As %Integer) As %Status
 /// Release every Reserved reservation of a line (Picked ones stay), resync the lots, reopen the line.
 ClassMethod ReleaseLine(pLineId As %String) As %Status
 {
+	quit:'..Lock() ..Busy()
 	set sc = $$$OK, tl = $tlevel
 	try {
 		tstart
@@ -165,6 +176,7 @@ ClassMethod ReleaseLine(pLineId As %String) As %Status
 		set lotId = ""
 		for { set lotId = $order(lots(lotId)) quit:lotId=""  $$$ThrowOnError(..SyncLot(lotId)) }
 		set line = ..OpenByUid("SC.Data.SalesOrderLine", pLineId)
+		if $isobject(line) { $$$ThrowOnError(line.%Reload()) }
 		if $isobject(line) && (line.status = ..#LINERESERVED) {
 			set line.status = ..#LINEOPEN
 			$$$ThrowOnError(line.%Save())
@@ -174,7 +186,28 @@ ClassMethod ReleaseLine(pLineId As %String) As %Status
 		set sc = ex.AsStatus()
 	}
 	while $tlevel > tl { trollback 1 }
+	do ..Unlock()
 	quit sc
+}
+
+/// Take the reservation lock (1) or give up after LOCKTIMEOUT seconds (0).
+/// Order with the risk refresh lock: a refresh may take this lock (ReleaseInvalid), so nothing that holds this lock
+/// calls the refresh; the API and the call action refresh after the reservation returns.
+ClassMethod Lock() As %Boolean [ Private ]
+{
+	lock +^BasketLoop.Reservations:..#LOCKTIMEOUT
+	quit $test
+}
+
+/// Immediate unlock: a caller inside a transaction (the unit tests) must not hold the lock until it commits.
+ClassMethod Unlock() [ Private ]
+{
+	lock -^BasketLoop.Reservations#"I"
+}
+
+ClassMethod Busy() As %Status [ Private ]
+{
+	quit $$$ERROR($$$GeneralError, "Reservations busy: another reservation change still running after "_..#LOCKTIMEOUT_" s")
 }
 
 /// quantityReserved of a lot = sum of its active (Reserved or Picked) reservations.
@@ -184,16 +217,20 @@ ClassMethod SyncLot(pLotId As %String) As %Status
 	do rs.%Next()
 	set lot = ..OpenByUid("SC.Data.ProductInventory", pLotId)
 	quit:'$isobject(lot) $$$ERROR($$$GeneralError, "No lot "_pLotId)
+	// From disk: a copy held by the caller would save its old values of the other fields too.
+	set sc = lot.%Reload()
+	quit:'sc sc
 	set lot.quantityReserved = +rs.n
 	quit lot.%Save()
 }
 
-/// Free units of a lot: quantity - quantityReserved.
+/// Free units of a lot: quantity - quantityReserved, read from disk (SQL), not from a copy the process may hold.
 ClassMethod Free(pLotId As %String) As %Numeric
 {
-	set lot = ..OpenByUid("SC.Data.ProductInventory", pLotId)
-	quit:'$isobject(lot) 0
-	quit lot.quantity - (+lot.quantityReserved)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT quantity, quantityReserved FROM SC_Data.ProductInventory WHERE uid = ?", pLotId)
+	if rs.%SQLCODE < 0 { $$$ThrowStatus($$$ERROR($$$SQLCode, rs.%SQLCODE, rs.%Message)) }
+	quit:'rs.%Next() 0
+	quit rs.quantity - (+rs.quantityReserved)
 }
 
 /// A lot can be shipped: at least 21 days of shelf life at the business clock and not in clearance.

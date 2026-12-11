@@ -3,7 +3,7 @@
 # (docker compose up --force-recreate). Run from the repository root after "docker compose build".
 # Expected numbers: scripts/reference_next_lot.py.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
@@ -40,5 +40,16 @@ ok "same line again -> 409" "$(code -H Content-Type:application/json -X POST -d 
 ok "release -> 200" "$(code -X DELETE "$A/reservations/$LINE")" 200
 ok "pick list empty again" "$(get /picklist | json "d['count']")" 0
 ok "release again -> 404" "$(code -X DELETE "$A/reservations/$LINE")" 404
+
+# The same line twice at the same moment (seen on 11/12 before the reservation lock: 201 and 201, the basket reserved
+# twice). Expected: one 201, one 409, and as many reservations as the components of the 201 answer.
+T=$(mktemp -d)
+for k in 1 2; do curl -s -o "$T/$k.json" -w "%{http_code}\n" -u SuperUser:SYS -H Content-Type:application/json -X POST -d "$BODY" "$A/reservations" > "$T/$k.code" & done; wait
+ok "same line twice at once -> one 201, one 409" "$(sort "$T"/*.code | paste -sd ' ' -)" "201 409"
+W=$(grep -l 201 "$T"/*.code | head -1); W=${W%.code}.json
+ok "same line twice at once -> the basket reserved once" "$(sql "SELECT COUNT(*) FROM SC_Data.Reservation WHERE salesOrderLineId = '$LINE' AND status = 'Reserved'")" "$(json "len(d['components'])" < "$W" 2>&1)"
+ok "release -> 200" "$(code -X DELETE "$A/reservations/$LINE")" 200
+ok "pick list empty again" "$(get /picklist | json "d['count']")" 0
+rm -rf "$T"
 
 [ $FAIL = 0 ] && echo "API E2E PASSED" || { echo "API E2E FAILED"; exit 1; }

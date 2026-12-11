@@ -25,7 +25,7 @@ Method TestPortalLinks()
 	do $$$AssertEquals(##class(BasketLoop.Brief).PortalAllowed("NoSuchUser"), 0, "an unknown user does not")
 }
 
-/// Every issue KPI of the risk engine exists in SCO and produces its issue from an open risk.
+/// Every issue KPI of the risk engine exists in SCO (the issues they raise: e2e start.sh, reset.sh, flows.sh).
 Method TestIssueKpisExist()
 {
 	set kpis = ##class(BasketLoop.Risk.Engine).#KPIS

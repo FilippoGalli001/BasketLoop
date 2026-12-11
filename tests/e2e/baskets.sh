@@ -9,7 +9,7 @@
 #      reserved (due + reserved = the due of step 1).
 # Run from the repository root; needs python with pandas and the CSVs in data/crunchco (scripts/fetch_dataset.sh).
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"; FAIL=0
 T=$(mktemp -d)
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 api() { curl -s -u SuperUser:SYS "$A$1"; }

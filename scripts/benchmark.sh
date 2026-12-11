@@ -9,7 +9,7 @@
 #   latency: N calls in a row to three read endpoints of the Brief API, median and 95th percentile (curl time_total).
 # The machine (Docker CPUs and memory) is printed first: the times depend on it.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; N=${N:-50}
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"; N=${N:-50}
 since() { python -P -c "import time; print(f'{time.time() - $1:.1f}')"; }
 now() { python -P -c "import time; print(time.time())"; }
 ready() { [ "$(curl -s -o /dev/null -w "%{http_code}" -u SuperUser:SYS "$A/brief")" = 200 ]; }
@@ -33,8 +33,9 @@ fi
 
 # The old containers go first, outside the timing (an IRIS shutdown takes several seconds and varies).
 docker compose rm -sf sco webgateway > /dev/null 2>&1
-t=$(now); docker compose up -d > /dev/null 2>&1
-for i in $(seq 1 300); do ready && break; sleep 1; done
+t=$(now); docker compose up -d > /dev/null 2>&1 || { echo "start: docker compose up failed"; exit 1; }
+up=0; for i in $(seq 1 300); do ready && { up=1; break; }; sleep 1; done
+[ "$up" = 1 ] || { echo "start: Brief API not answering after 300 s"; exit 1; }
 echo "start: Brief API answers after $(since "$t") s"
 until_four && echo "start: 4 issues waiting for Sam after $(since "$t") s" || { echo "start: 4 issues not there after 300 s"; issues; }
 echo "memory once the issues wait: $(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' basketloop basketloop-webgateway | cut -d/ -f1 | tr -d '\r' | paste -sd ';' -)"

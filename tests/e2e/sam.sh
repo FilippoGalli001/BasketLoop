@@ -15,13 +15,13 @@
 # Uses the password of webgateway/brief/demo.json if there is one; otherwise creates sam with a random password and
 # removes him at the end. Run from the repository root.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P"; A="$B/api/basketloop/v1"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; B="http://localhost:$P"; A="$B/api/basketloop/v1"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 iris() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U "$1" 2>/dev/null | grep -a "^=" | cut -c2-; }
 sql() { printf 'set rs = ##class(%%SQL.Statement).%%ExecDirect(, "%s")\nwhile rs.%%Next() { write "=", rs.%%GetData(1), ! }\nhalt\n' "$1" | iris SC; }
 limits() { MSYS_NO_PATHCONV=1 docker exec basketloop sh -c 'grep -ac "License limit exceeded" /usr/irissys/mgr/messages.log'; }
 
-TEMPUSER=0
+TEMPUSER=0; TEMP=${TEMP:-/tmp}  # TEMP exists on Windows only
 if [ -f webgateway/brief/demo.json ]; then
   PW=$(python -P -c "import json; print(json.load(open('webgateway/brief/demo.json'))['password'])")
 else
@@ -34,6 +34,12 @@ get() { curl -s -u "$1" "$A$2"; }
 hash() { python -P -c "import sys, json, hashlib; d = json.load(sys.stdin); d.pop('portal', None) if isinstance(d, dict) else None; print(hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12])" 2>/dev/null; }
 brief() { get "$SAM" /brief | python -P -c "import sys, json; d = json.load(sys.stdin); $1"; }
 waiting() { for i in $(seq 1 60); do n=$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null); [ "${n:-0}" = "$1" ] && break; sleep 3; done; echo "${n:-0}"; }
+# A choice SCO refuses with 409 while the issue is not waiting for Sam (after a decision that changes its data, SCO
+# can analyse it again for a while; seen on 11/12 on the 2 vCPUs of the demo server: refused 15 s after pick
+# today), tried again every 3 s for up to 90 s. A 409 that lasts is still a failure.
+retry() { for i in $(seq 1 30); do r=$(decide "$1" "$2"); case "$r" in 409*) sleep 3 ;; *) break ;; esac; done; echo "$r"; }
+# Until n issues are closed (the decisions run in the background).
+closed() { for i in $(seq 1 30); do [ "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))" 2>/dev/null)" = "$1" ] && break; sleep 3; done; }
 # HTTP status and whether the body is JSON (on 7/12 SCO's own messages went before the JSON for sam).
 decide() {
   id=$(brief "print([c['issueId'] for c in d['decisions'] if c['kpi'] == '$1'][0])")
@@ -92,11 +98,9 @@ sleep 8
 ok "replay in use" "$(brief "print(d['weatherMode'], d['weather']['used'])")" "replay replay"
 V0=$(views)
 ok "decide the lot (pick today)" "$(decide LotsAtRiskToday 1)" "202 json"
-sleep 15
-ok "decide the shortage (option C)" "$(decide ShortageToday 3)" "202 json"
-sleep 20
-ok "decide the humid zone (move)" "$(decide HumidityRiskNext72h 1)" "202 json"
-sleep 20
+ok "decide the shortage (option C)" "$(retry ShortageToday 3)" "202 json"
+ok "decide the humid zone (move)" "$(retry HumidityRiskNext72h 1)" "202 json"
+closed 4
 echo "INFO views in schema SAM (SCO's scenario views) before the decisions $V0, after $(views)"
 ok "lines reserved (as with SuperUser in reset.sh)" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 86
 ok "issues closed" "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))")" 4

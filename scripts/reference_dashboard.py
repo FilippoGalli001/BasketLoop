@@ -7,7 +7,8 @@ Definitions (same as the cubes BLInventoryCube, BLOrderCube, BLRevenueCube and t
 - % expiring inventory = value of Under21Days lots / value of all lots;
 - a sales order is late if it is Open or PartialShip, has units still to ship (per line, ordered quantity minus the
   shipped quantity of its shipment lines, never below zero) and its requested ship date is before the business date;
-  days late = business date - requested ship date;
+  days late = business date - requested ship date; the orders that still say Open or PartialShip with every line
+  shipped are printed apart (not late);
 - revenue = shipped quantity x unit price of the order line (line value / line quantity), every sales shipment line;
 - supplier on time: delivered supply shipments whose delivery date is not after the committed (or requested) date.
 
@@ -51,6 +52,9 @@ late["days"] = (TODAY - late.rsd.dt.normalize()).dt.days
 buckets = pd.cut(late.days, [0, 3, 7, 10_000], labels=["1-3 days", "4-7 days", "8+ days"])
 print(f"late sales orders: {len(late)}, order value {late.OrderValue.sum():,.2f};",
       late.groupby(buckets, observed=False).size().to_dict())
+shipped_all = so[so.Status.isin(["Open", "PartialShip"]) & (so.left <= 0) & (so.rsd < TODAY)]
+print(f"not counted as late: {len(shipped_all)} orders past their requested ship date with nothing left to ship",
+      so.loc[shipped_all.index].Status.value_counts().to_dict())
 
 price = (sol.Value / sol.Quantity).where(sol.Quantity > 0)
 ssl["revenue"] = ssl.Quantity * ssl.OrderLineId.map(price.groupby(sol.ID).first())

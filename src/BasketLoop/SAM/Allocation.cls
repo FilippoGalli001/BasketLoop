@@ -50,6 +50,7 @@ ClassMethod Plan(pPolicy As %String, pShipBy As %String, snapshot, Output served
 
 /// Apply Sam's choice on the live data: compute the plan of the chosen rule on the real tables and reserve every
 /// served line (whole BOM, first expiring lots first). pResult = {rule, lines, failed, scarce: [components]}.
+/// An error when lines were to be reserved and none could be.
 ClassMethod Apply(pRule As %String, pShipBy As %String, pDecisionId As %String, Output pResult As %DynamicObject) As %Status
 {
 	set pResult = {"rule": (pRule), "lines": 0, "failed": 0, "scarce": []}
@@ -63,11 +64,18 @@ ClassMethod Apply(pRule As %String, pShipBy As %String, pDecisionId As %String, 
 	for {
 		set lineId = $order(served(lineId)) quit:lineId=""
 		kill prefer
-		if ##class(BasketLoop.Reservations).ReserveLine(lineId, "Allocation", pDecisionId, .prefer) {
+		set sc = ##class(BasketLoop.Reservations).ReserveLine(lineId, "Allocation", pDecisionId, .prefer)
+		if sc {
 			set pResult.lines = pResult.lines + 1
 		} else {
 			set pResult.failed = pResult.failed + 1
+			set:'$data(first) first = sc
 		}
+	}
+	// Some lines refused: the message says how many. None reserved: the decision did not happen, so it is an error
+	// (SCO must not close the issue as done, and option C must not remind the supplier).
+	if (pResult.lines = 0) && (pResult.failed > 0) {
+		quit $$$ERROR($$$GeneralError, "Allocation "_pRule_": no line reserved, "_pResult.failed_" refused; first: "_$system.Status.GetErrorText(first))
 	}
 	quit $$$OK
 }

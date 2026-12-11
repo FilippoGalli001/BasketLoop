@@ -59,7 +59,8 @@ has "zpm list: basketloop 1.0.0" "$out" "basketloop  *1\.0\.0"
 has "zpm list: isc-supply-chain 1.7" "$out" "isc-supply-chain  *1\.7\."
 t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "test basketloop"' 'halt' | session)
 echo "     zpm test: $(echo "$out" | grep -m1 '^Methods:'); $(echo "$out" | grep -m1 '^Assertions:') ($((SECONDS - t)) s)"
-has "zpm test: no failed method" "$out" "^Methods: .* 0 failed"
+N=$(grep -h "^Method Test" tests/BasketLoop/Test/*.cls | wc -l | tr -d ' ')
+has "zpm test: all $N methods passed" "$out" "^Methods: $N total, $N passed, 0 failed"
 four "after zpm test"
 
 has "README curl 1: API docs spec with DPI-I-767" "$(curl -s -m 30 "$B/api/basketloop/v1/docs/openapi.json")" '"DPI-I-767"'

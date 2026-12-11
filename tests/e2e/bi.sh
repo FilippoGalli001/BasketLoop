@@ -15,8 +15,8 @@
 #      compressed, so only by size (8/12: 49 KB with the data, 34 KB when saved without a Refresh; threshold 40 KB).
 # Run from the repository root.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"
-SP=$(grep '^BL_SUPERSERVER_PORT=' .env | cut -d= -f2); SP=${SP:-1972}
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"
+SP=${BL_SUPERSERVER_PORT:-$(grep -s '^BL_SUPERSERVER_PORT=' .env | cut -d= -f2 | tr -d '\r')}; SP=${SP:-1972}
 BIPW=bi-readonly   # demo password of the read-only user (BasketLoop.Setup.BI, PASSWORD)
 COCOA="Cocoa Ridge Chocolatiers"
 FAIL=0
@@ -66,7 +66,7 @@ ok "bi cannot read a base table" "$(q "SELECT COUNT(*) FROM SC_Data.Supplier" | 
 ok "bi sees only the three views (outside the system schemas)" "$(q "SELECT TABLE_SCHEMA||'.'||TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE NOT (TABLE_SCHEMA %STARTSWITH '%') AND NOT (TABLE_SCHEMA %STARTSWITH 'INFORMATION_SCHEMA') ORDER BY TABLE_NAME" | rows)" "BasketLoop_BI.CallFirst|BasketLoop_BI.LateInbound|BasketLoop_BI.SupplierScorecard"
 
 echo "== 2. the same through ODBC (driver InterSystems IRIS ODBC35, connection string of the report)"
-PS1="$TEMP/bl-odbc.ps1"
+PS1="${TEMP:-/tmp}/bl-odbc.ps1"  # TEMP exists on Windows only
 cat > "$PS1" <<'PS'
 param([string]$Port, [string]$Password, [string]$Sql)
 $c = New-Object System.Data.Odbc.OdbcConnection("driver={InterSystems IRIS ODBC35};server=127.0.0.1;port=$Port;database=SC;UID=bi;PWD=$Password")
@@ -109,9 +109,11 @@ out["tables"] = " ".join(f"{k}={v[0]}:{'odbc35' if v[1] else 'other'}" for k, v 
 e = open(f"{R}/BasketLoopInbound.SemanticModel/definition/expressions.tmdl", encoding="utf-8-sig").read()
 out["params"] = " ".join(" ".join(m) for m in re.findall(r'expression (Iris\w+) = ("?[\w.]+"?)', e))
 local = [f for f in glob.glob(f"{R}/**/.pbi/*", recursive=True) if f.endswith(("localSettings.json", "cache.abf"))]
-ignored = subprocess.run(["git", "check-ignore", *local], capture_output=True, text=True).stdout.split()
+# No local file (a clean clone): nothing to check; git with no path would list the whole repository.
+ignored = subprocess.run(["git", "check-ignore", "--", *local], capture_output=True, text=True).stdout.split() if local else []
+tracked = subprocess.run(["git", "ls-files", "--", *local], capture_output=True, text=True).stdout.split() if local else []
 out["locale"] = json.load(open(f"{R}/BasketLoopInbound.Report/definition/report.json", encoding="utf-8-sig")).get("settings", {}).get("locale", "none")
-out["local"] = f"{len(local)} local files, {len(ignored)} ignored, {len(subprocess.run(['git', 'ls-files', *local], capture_output=True, text=True).stdout.split())} tracked"
+out["local"] = f"{len(local)} local files, {len(ignored)} ignored, {len(tracked)} tracked"
 z = zipfile.ZipFile("bi/BasketLoop-Inbound.pbix")
 out["pbix"] = "zip " + ("DataModel" if "DataModel" in z.namelist() else "no DataModel")
 out["pbixdata"] = "yes" if "DataModel" in z.namelist() and z.getinfo("DataModel").file_size > 40000 else "no"  # see the header

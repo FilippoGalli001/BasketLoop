@@ -4,7 +4,7 @@
 # widget changes when Sam decides (the risk cube is rebuilt by the refresh after each decision).
 # Run from the repository root after "docker compose build". Expected numbers: scripts/reference_dashboard.py.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; B="http://localhost:$P/api/SC"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
@@ -39,7 +39,9 @@ ok "shipped revenue" "$(kpi ShippedRevenue)" 315647.55
 ok "decisions widget before: lot at risk open" "$(decisions LotAtRisk Open)" 1
 UID_=$(sql "SELECT uid FROM SC_Data.Issue WHERE triggerObjectId = 'LotsAtRiskToday'")
 curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -d '{"comment":"e2e","selectedOption":"1"}' "$B/scbi/v1/completeissueworkflow/$UID_"
-sleep 20
+# Until the BPL has reserved and the risk cube is rebuilt: about 20 s on 16 CPUs, more on the 2 vCPUs of the demo
+# server (seen on 11/12: still open after 20 s there).
+for i in $(seq 1 30); do [ "$(decisions LotAtRisk Resolved)" = 1 ] && break; sleep 3; done
 ok "decisions widget after pick today: lot at risk resolved" "$(decisions LotAtRisk Resolved)" 1
 ok "decisions widget after pick today: none open" "$(decisions LotAtRisk Open)" 0
 [ $FAIL = 0 ] && echo "DASHBOARD E2E PASSED" || { echo "DASHBOARD E2E FAILED"; exit 1; }

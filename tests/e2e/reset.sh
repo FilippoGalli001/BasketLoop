@@ -4,7 +4,7 @@
 # shortage with option C, the humid zone), then POST /reset must bring back the state right after the install, and a
 # new decision must work again. Run from the repository root after "docker compose build".
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")
@@ -14,6 +14,12 @@ EOS
 }
 brief() { curl -s -u SuperUser:SYS "$A/brief" | python -P -c "import sys, json; d = json.load(sys.stdin); $1"; }
 waiting() { for i in $(seq 1 60); do n=$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'workflow' and c.get('analysisStatus') == 'workflow'))" 2>/dev/null); [ "${n:-0}" = "$1" ] && break; sleep 3; done; echo "${n:-0}"; }
+# A choice SCO refuses with 409 while the issue is not waiting for Sam (after a decision that changes its data, SCO
+# can analyse it again for a while; seen on 11/12 on the 2 vCPUs of the demo server: refused 15 s after pick
+# today), tried again every 3 s for up to 90 s. A 409 that lasts is still a failure.
+retry() { for i in $(seq 1 30); do r=$(decide "$1" "$2"); case "$r" in 409*) sleep 3 ;; *) break ;; esac; done; echo "$r"; }
+# Until n issues are closed (the decisions run in the background).
+closed() { for i in $(seq 1 30); do [ "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))" 2>/dev/null)" = "$1" ] && break; sleep 3; done; }
 decide() {
   id=$(brief "print([c['issueId'] for c in d['decisions'] if c['kpi'] == '$1'][0])")
   curl -s -o /dev/null -w "%{http_code}" -u SuperUser:SYS -H Content-Type:application/json -X POST -d "{\"option\":\"$2\"}" "$A/decisions/$id"
@@ -47,11 +53,9 @@ curl -s -o /dev/null -u SuperUser:SYS -H Content-Type:application/json -X POST -
 sleep 8
 ok "replay again" "$(brief "print(d['weatherMode'], d['weather']['used'])")" "replay replay"
 ok "decide the lot (pick today)" "$(decide LotsAtRiskToday 1)" 202
-sleep 15
-ok "decide the shortage (option C)" "$(decide ShortageToday 3)" 202
-sleep 20
-ok "decide the humid zone (move)" "$(decide HumidityRiskNext72h 1)" 202
-sleep 20
+ok "decide the shortage (option C)" "$(retry ShortageToday 3)" 202
+ok "decide the humid zone (move)" "$(retry HumidityRiskNext72h 1)" 202
+closed 4
 ok "after the decisions: lines reserved" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 86
 ok "after the decisions: issues closed" "$(brief "print(sum(1 for c in d['decisions'] if c['status'] == 'closed'))")" 4
 ok "a closed issue cannot be decided again" "$(decide LotsAtRiskToday 1)" 409
@@ -63,6 +67,6 @@ codes=$(for i in $(seq 1 40); do curl -s -o /dev/null -w "%{http_code}
 ok "after reset: GET /brief while SCO analyses (HTTP codes in 40 s)" "$codes" 200
 state "after reset"
 ok "after reset: decide the shortage (option B)" "$(decide ShortageToday 2)" 202
-sleep 20
+for i in $(seq 1 30); do [ "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" = 43 ] && break; sleep 3; done
 ok "after reset: option B reserves 43 lines" "$(sql "SELECT COUNT(DISTINCT salesOrderLineId) FROM SC_Data.Reservation WHERE status = 'Reserved'")" 43
 [ $FAIL = 0 ] && echo "RESET E2E PASSED" || { echo "RESET E2E FAILED"; exit 1; }

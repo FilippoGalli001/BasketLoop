@@ -4,7 +4,7 @@
 # 60% RH tomorrow at 08:00 with 2,480 units of candy there, SCO opens an issue, Sam moves the stock to the driest zone.
 # Run from the repository root after "docker compose build". Expected numbers: scripts/reference_humidity.py.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); B="http://localhost:$P/api/SC"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; B="http://localhost:$P/api/SC"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 sql() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC <<EOS 2>/dev/null | grep "^=" | cut -c2-
 set rs = ##class(%SQL.Statement).%ExecDirect(, "$1")

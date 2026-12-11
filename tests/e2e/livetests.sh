@@ -9,7 +9,7 @@
 #   2. the whole unit suite (tests/run.script, as in the README).
 # After each: the same 4 issues waiting for Sam (same ids), no repair logged by the risk service.
 set -u
-P=$(grep BL_WEB_PORT .env | cut -d= -f2); A="http://localhost:$P/api/basketloop/v1"; FAIL=0
+P=${BL_WEB_PORT:-$(grep -s '^BL_WEB_PORT=' .env | cut -d= -f2 | tr -d '\r')}; P=${P:-52773}; A="http://localhost:$P/api/basketloop/v1"; FAIL=0
 ok() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1: got '$2', expected '$3'"; FAIL=1; fi; }
 session() { MSYS_NO_PATHCONV=1 docker exec -i basketloop iris session IRIS -U SC 2>/dev/null; }
 sql() { session <<EOS | grep "^=" | cut -c2-
@@ -48,7 +48,9 @@ MSYS_NO_PATHCONV=1 docker exec -u root basketloop sh -c 'rm -rf /tmp/tests && mk
 docker cp tests/BasketLoop basketloop:/tmp/tests/ > /dev/null && docker cp tests/run.script basketloop:/tmp/run.script > /dev/null
 result=$(MSYS_NO_PATHCONV=1 docker exec -i basketloop sh -c 'iris session IRIS < /tmp/run.script' 2>&1 | grep -m1 "TESTS passed")
 echo "     $result"
-ok "no failed test" "${result##* }" "failed=0"
+# Every test method of tests/BasketLoop ran and passed (a run with fewer methods must not pass).
+N=$(grep -h "^Method Test" tests/BasketLoop/Test/*.cls | wc -l | tr -d ' ')
+ok "all $N test methods passed" "${result#*TESTS }" "passed=$N failed=0"
 sleep 10
 ok "same issues waiting for Sam" "$(waiting)" "$before"
 ok "no repair by the risk service" "$(repairs)" "$r0"
