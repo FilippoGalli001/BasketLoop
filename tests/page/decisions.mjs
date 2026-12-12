@@ -102,6 +102,17 @@ async function scenario(title, run) {
   await context.close();
 }
 
+// The tab icon is inside the page (a data URI): one character wrong and the browser shows no icon, with no error.
+if (!only) {
+  const page = await browser.newPage();
+  await page.setContent(HTML.match(/<link rel="icon"[^>]*>/)?.[0] || '');
+  ok('the tab icon draws', await page.evaluate(() => new Promise(done => {
+    const i = new Image(); i.onload = () => done(i.naturalWidth > 0); i.onerror = () => done(false);
+    i.src = document.querySelector('link[rel=icon]')?.href || 'data:,';
+  })));
+  await page.close();
+}
+
 const GONE = 'demo has changed. The latest decisions are now on screen.', READY = 'The options are ready. Review the latest numbers before choosing.';
 const UNKNOWN = 'The outcome is still unknown. Refresh the page to check the latest decision.';
 const COVERED = 'The delivery covers demand. SCO closed the shortage automatically.';
