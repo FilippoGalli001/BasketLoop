@@ -6,7 +6,7 @@
 >
 > What if the overdue truck is already at the dock? Confirming its arrival brings the stock to **510 Candy Canes**. SCO closes the shortage automatically.
 
-[Try the live demo](https://178-104-51-245.sslip.io/) · [Run locally](#quick-start) · [Measured results](#measured) · [Technology bonuses](#bonus-table) · [Architecture](#architecture)
+[Try the live demo](https://178-104-51-245.sslip.io/) · [Watch the demo (3:18)](https://youtu.be/hODNpmxNHRM) · [Run locally](#quick-start) · [Measured results](#measured) · [Technology bonuses](#bonus-table) · [Architecture](#architecture)
 
 **Try the delivery first.** Click **Sign in as Sam (demo)**. Compare A and B on the Candy Canes card without choosing either. On the truck card, click **Choose** next to **Confirm at the dock**. Watch the shortage close as SCO updates the stock.
 
@@ -33,7 +33,7 @@ The shortage and the truck are two of four SCO issues on the page. The other two
 | Complete the Survey | — | |
 | First Article on Developer Community | — | |
 | Second Article on Developer Community | — | |
-| Video | — | |
+| Video | [Demo video on YouTube (3:18)](https://youtu.be/hODNpmxNHRM), also as an [MP4 in the v1.0.0 release](https://github.com/FilippoGalli001/BasketLoop/releases/download/v1.0.0/basketloop-demo.mp4). The questions Sam starts with on Monday, what Sam checks and what Sam decides, recorded on the running app. | + |
 
 ---
 
