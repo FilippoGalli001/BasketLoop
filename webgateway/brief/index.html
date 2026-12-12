@@ -46,8 +46,9 @@
   select, input { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 8px; }
   .headline { font-size: 19px; line-height: 1.45; margin: 16px 0 0; font-weight: 500; max-width: 1000px; }
   .headline b { font-weight: 700; }
-  .guide { color: var(--muted); font-size: 13.5px; margin-top: 10px; }
-  .guide summary { cursor: pointer; }
+  .guide { color: var(--muted); font-size: 14px; margin-top: 10px; max-width: 1000px; }
+  .guide summary { cursor: pointer; color: var(--accent); font-size: 15.5px; font-weight: 600; }
+  .guide p { margin: 6px 0 0; }
   .guide ol { margin: 6px 0 0; padding-left: 20px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   .kpi { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 10px; padding: 12px 14px; }
@@ -58,7 +59,7 @@
   .kpi .note { color: var(--muted); font-size: 12px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
   @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
   .card.closed { background: var(--done); } .card.auto { background: var(--auto); }
   .card.working { outline: 2px solid var(--accent); outline-offset: -1px; }
   .card.changed { animation: changed 2.4s ease-out; }
@@ -190,15 +191,7 @@
       </select> <span id="weatherNote" class="muted"></span></span>
   </div>
   <p class="headline" id="headline" aria-live="polite">Reading the warehouse…</p>
-  <details class="guide">
-    <summary>How to try it in two minutes</summary>
-    <ol>
-      <li>The sentence above and the four numbers come from SCO's data and KPIs, on the business clock.</li>
-      <li>Each card is an SCO issue waiting for Sam. Pick an option: it goes to SCO's Workflow, the analysis acts on the data and closes the issue.</li>
-      <li>Watch the sentence, the other cards and the tabs change: baskets reserved, the pick list, the next-lot API. Some issues close by themselves when the data no longer supports them.</li>
-      <li>Reset demo puts everything back.</li>
-    </ol>
-  </details>
+  <details class="guide"><summary id="guideTitle">How to read the current shift</summary><div id="guideBody"></div></details>
 </header>
 <main>
   <h2>Monday morning numbers</h2>
@@ -370,10 +363,10 @@ async function api(path, options) {
   opts.headers['Authorization'] = 'Basic ' + auth;
   if (opts.body) opts.headers['Content-Type'] = 'application/json';
   const res = await fetch(API + path, opts);
-  if (res.status === 401) { showLogin('Wrong user or password, or the session expired.'); throw new Error('401'); }
+  if (res.status === 401) { showLogin('Wrong user or password, or the session expired.'); throw Object.assign(new Error('401'), {status: 401}); }
   const text = await res.text();
   let body = null; try { body = text ? JSON.parse(text) : null; } catch (e) { body = {error: text}; }
-  if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+  if (!res.ok) throw Object.assign(new Error((body && body.error) || ('HTTP ' + res.status)), {status: res.status});
   return body;
 }
 
@@ -392,29 +385,39 @@ document.getElementById('loginForm').addEventListener('submit', ev => {
 });
 // Online demo only: the deployment writes /brief/demo.json with the account of the demo user "sam", who can use the
 // BasketLoop API and nothing else. Without the file (local Docker, IPM) there is no button.
+let shared = false;
 async function demoLogin() {
   try {
     const r = await fetch('/brief/demo.json', {cache: 'no-store'});
     if (!r.ok) return;
     const demo = await r.json();
     if (!demo.user || !demo.password) return;
+    shared = true; if (state) renderGuide();
     const b = document.getElementById('demoLogin');
     b.hidden = false;
     b.addEventListener('click', () => signIn(demo.user, demo.password));
   } catch (e) { /* no demo account */ }
 }
 
+// Each load and each decision takes a number: the answer of an older load is dropped, so a slow read never puts old
+// cards back on the page.
+let loadNo = 0;
 async function loadAll() {
+  const no = ++loadNo;
   const [b, bk, hu] = await Promise.all([api('/brief'), api('/baskets'), api('/humidity')]);
+  if (no !== loadNo) return;
+  const closed = selfClosed(state, b);
   state = b; baskets = bk; humidity = hu;
+  flash(closed);
   renderAll();
+  if (closed.length) toast(selfClosedText(closed), 9000);
   await loadPicklist();
 }
 async function loadDetails() {
   const [bk, hu] = await Promise.all([api('/baskets'), api('/humidity')]);
   baskets = bk; humidity = hu;
 }
-function renderAll() { renderHeader(); renderHeadline(); renderKpis(); renderCards(); renderBaskets(); renderHumidity(); }
+function renderAll() { renderHeader(); renderHeadline(); renderGuide(); renderKpis(); renderCards(); renderBaskets(); renderHumidity(); }
 
 function renderHeader() {
   document.getElementById('snapshot').textContent = when(state.snapshotDate);
@@ -463,6 +466,33 @@ function renderHeadline() {
   box.replaceChildren(...parts.flat());
 }
 
+// The question under the headline. Its numbers are the ones on the cards, and it is there only while the example holds:
+// nothing decided yet, one short component, and a truck that covers it. Otherwise, how to read a shift already started.
+function renderGuide() {
+  const issue = kpi => state.decisions.find(c => c.kpi === kpi);
+  const short = issue('ShortageToday'), dock = issue('DockCheckInToday');
+  const option = rule => ((short && short.scenario && short.scenario.options) || []).find(o => o.rule === rule);
+  const a = option('OldestFirst'), b = option('MostBaskets'), t = baskets && baskets.totals;
+  const item = t && t.short.length === 1 && baskets.components.find(c => c.id === t.short[0]), truck = item && item.nextTruck;
+  const example = state.decisions.every(waitingForSam) && short && dock && a && b && truck && !t.reservedUnits
+    && a.christmasBaskets < b.christmasBaskets && a.lateBasketsLeftOut < b.lateBasketsLeftOut && item.free + truck.units >= item.need;
+  const title = document.getElementById('guideTitle'), body = document.getElementById('guideBody');
+  if (!example) {
+    title.textContent = 'How to read the current shift';
+    body.replaceChildren(h('p', {}, shared ? 'This demo is shared. ' : '', "Check the open decisions and the pick list to see what's changed. ",
+      h('b', {}, 'Reset demo'), ' restarts Monday morning' + (shared ? ' for everyone.' : '.')));
+    return;
+  }
+  const name = item.name.replace(/ \(.*\)$/, '');
+  title.textContent = num(a.christmasBaskets) + ' or ' + num(b.christmasBaskets) + ' baskets? Check the truck before you choose.';
+  body.replaceChildren(h('ol', {},
+    h('li', {}, 'Find the ' + name + ' shortage. Sam has ' + num(item.free) + ' units for ' + num(t.shortUnits) + ' baskets that need ' + num(item.need) + ' in total.'),
+    h('li', {}, 'Compare A and B without choosing either. A reserves ' + num(a.christmasBaskets) + ' baskets in requested ship date order. B reserves '
+      + num(b.christmasBaskets) + ' and adds ' + money(b.christmasMargin - a.christmasMargin) + ' in margin, but leaves ' + num(b.lateBasketsLeftOut - a.lateBasketsLeftOut) + ' more already-late baskets waiting.'),
+    h('li', {}, 'Suppose truck ' + truck.shipmentId.slice(0, 8) + ' is at the dock. On the truck card, click ', h('b', {}, 'Choose'), ' next to ', h('b', {}, 'Confirm at the dock'), '.'),
+    h('li', {}, 'Watch the shortage card. The truck adds ' + num(truck.units) + ' ' + name + ', bringing the total to ' + num(item.free + truck.units) + '. SCO closes the shortage automatically.')));
+}
+
 function renderKpis() {
   const box = document.getElementById('kpis'); box.replaceChildren();
   for (const k of state.kpis) {
@@ -488,8 +518,9 @@ function optionLabel(c, number) {
 
 function cardStatus(c) {
   if (c.status === 'closed' && c.resolutionType === 'noLongerValid') return ['self', 'Closed by itself: no longer valid'];
-  if (c.status === 'closed') { const chosen = c.decided || optionLabel(c, c.actionTaken); return ['done', 'Decided' + (chosen ? ': ' + chosen : '')]; }
+  if (c.status === 'closed') { const chosen = optionLabel(c, c.actionTaken); return ['done', 'Decided' + (chosen ? ': ' + chosen : '')]; }
   if (waitingForSam(c)) return ['wait', 'Waiting for Sam'];
+  if (c.status === 'workflow action error') return ['wait', 'SCO could not apply the choice' + (c.resolutionNote ? ': ' + c.resolutionNote : '')];
   if (c.status === 'workflow action triggered') return ['busy', 'Applying Sam\'s choice…'];
   return ['busy', 'SCO is analysing…'];
 }
@@ -526,54 +557,95 @@ function renderCards() {
 
 // One decision at a time: the card that is working shows it, the other options wait (a decision can close another
 // issue, for example a confirmed truck ends the shortage).
-let deciding = null, decidingTimer = null;
+let deciding = null, decidingTimer = null, followUntil = 0;
 const flashed = new Set();
 function decidingText() {
   if (!deciding) return '';
-  const secs = Math.round((Date.now() - deciding.started) / 1000);
-  return (deciding.sent ? 'SCO is applying ' + deciding.name + ' and closing the issue… ' : 'Sending ' + deciding.name + " to SCO's Workflow… ") + secs + ' s';
+  const secs = ' ' + Math.round((Date.now() - deciding.started) / 1000) + ' s';
+  if (deciding.phase === 'sending') return 'Sending ' + deciding.name + " to SCO's Workflow…" + secs;
+  if (deciding.phase === 'applying') return 'SCO is applying ' + deciding.name + ' and closing the issue…' + secs;
+  if (deciding.phase === 'analysing') return 'SCO is updating this decision after the last change.' + secs;
+  return 'Checking the latest decision…' + secs;
 }
 function choose(c, option, name, label, recommended, open) {
-  const spinning = deciding && deciding.issueId === c.issueId && deciding.option === option;
+  const spinning = deciding && deciding.issueId === c.issueId && deciding.option === option && (deciding.phase === 'sending' || deciding.phase === 'applying');
   return h('button', {class: recommended ? 'primary' : '', disabled: !open || !!deciding, 'aria-busy': spinning ? 'true' : null,
     onclick: () => decide(c, option, name)}, spinning ? [h('span', {class: 'btn-spin', 'aria-hidden': 'true'}), 'Applying…'] : label);
 }
 function stopDeciding() { deciding = null; clearInterval(decidingTimer); }
 
+// Issues SCO closed because the data no longer show the risk, between two reads of the page.
+function selfClosed(before, after) {
+  if (!before) return [];
+  const open = new Set(before.decisions.filter(c => c.status !== 'closed').map(c => c.issueId));
+  return after.decisions.filter(c => open.has(c.issueId) && c.status === 'closed' && c.resolutionType === 'noLongerValid');
+}
+function selfClosedText(cards) {
+  const dock = state.decisions.find(c => c.kpi === 'DockCheckInToday');
+  const received = dock && dock.status === 'closed' && dock.resolutionType === 'bpl' && String(dock.actionTaken) === '1';
+  if (cards.length === 1 && cards[0].kpi === 'ShortageToday' && received && baskets && !baskets.totals.shortUnits)
+    return 'The delivery covers demand. SCO closed the shortage automatically.';
+  return 'Closed by themselves, the data no longer supports them: ' + cards.map(c => c.title).join('; ') + '.';
+}
+function flash(cards) {
+  if (!cards.length) return;
+  cards.forEach(c => flashed.add(c.issueId));
+  setTimeout(() => cards.forEach(c => flashed.delete(c.issueId)), 3000);
+}
+
+// The choice is sent once. Then only reads, every 3 s, until SCO shows how the issue ended: what the page says comes
+// from those reads, never from the click. After a refusal (SCO answers 409 also while it analyses the issue again) or a
+// network error the options come back with their new numbers, and Sam chooses again.
 async function decide(card, option, name) {
   if (deciding) return;
-  deciding = {issueId: card.issueId, option, name, started: Date.now(), sent: false};
-  card.decided = name;
+  loadNo++;
+  deciding = {issueId: card.issueId, option, name, started: Date.now(), phase: 'sending'};
   renderCards();
   decidingTimer = setInterval(() => { const el = document.getElementById('decidingStatus'); if (el) el.textContent = decidingText(); }, 1000);
+  const before = state;
+  let refused = null;
   try {
     await api('/decisions/' + encodeURIComponent(card.issueId), {method: 'POST', body: JSON.stringify({option})});
-  } catch (e) { stopDeciding(); renderCards(); toast('SCO refused: ' + e.message, 8000); return; }
-  deciding.sent = true;
-  const remembered = Object.fromEntries(state.decisions.map(c => [c.issueId, c.decided]));
-  const closedBefore = new Set(state.decisions.filter(c => c.status === 'closed').map(c => c.issueId));
+    deciding.phase = 'applying';
+  } catch (e) {
+    if (e.status === 401) { stopDeciding(); renderCards(); return; }
+    refused = e; deciding.phase = 'checking'; renderCards();
+  }
+  // With a 4xx nothing was applied; without an answer, or with a 5xx, the choice may still be on its way.
+  const sure = refused && refused.status >= 400 && refused.status < 500;
+  let mine = null, end = '', reads = 0, analysed = false;
   try {
-    for (let i = 0; i < 40; i++) {
-      await sleep(3000);
+    for (let i = 0; i < (refused ? 30 : 40) && !end; i++) {
+      if (i || !refused) await sleep(3000);
       const next = await briefSoon();
       if (!next) continue;
-      for (const c of next.decisions) if (remembered[c.issueId]) c.decided = remembered[c.issueId];
-      const mine = next.decisions.find(c => c.issueId === card.issueId);
-      if (!mine || mine.status === 'closed') {
-        stopDeciding();
-        const byThemselves = next.decisions.filter(c => c.issueId !== card.issueId && c.status === 'closed' && !closedBefore.has(c.issueId));
-        flashed.clear(); byThemselves.forEach(c => flashed.add(c.issueId)); flashed.add(card.issueId);
-        state = next;
-        await loadDetails().catch(() => {});
-        renderAll();
-        setTimeout(() => { flashed.clear(); }, 3000);
-        await loadPicklist(); await nextLot();
-        toast('Done: ' + name + (byThemselves.length ? '. Closed by themselves, the data no longer supports them: ' + byThemselves.map(c => c.title).join('; ') + '.' : '.'), 9000);
-        return;
-      }
+      state = next;
+      mine = next.decisions.find(c => c.issueId === card.issueId);
+      if (!mine) end = 'gone';
+      else if (mine.status === 'closed') end = 'closed';
+      else if (mine.status === 'workflow action error') end = 'failed';
+      else if (refused && waitingForSam(mine)) { if (sure || ++reads === 3) end = 'waiting'; }
+      else if (refused) { reads = 0; analysed = true; deciding.phase = mine.status === 'workflow action triggered' ? 'checking' : 'analysing'; }
+      if (!end) renderCards();
     }
-    stopDeciding(); renderCards(); toast('SCO is still applying the choice: reload in a moment.', 8000);
-  } catch (e) { stopDeciding(); renderCards(); toast(e.message, 8000); }
+  } catch (e) { stopDeciding(); renderCards(); return; } // 401: the login box is open
+  const details = end ? await loadDetails().then(() => true, () => false) : false;
+  stopDeciding();
+  const closed = selfClosed(before, state).filter(c => c.issueId !== card.issueId);
+  flash(end === 'closed' ? [mine, ...closed] : closed);
+  renderAll();
+  // The action closes its issue first and recomputes the risks after: the issues that this closes come some seconds later.
+  followUntil = Date.now() + 60000;
+  const label = mine ? cardStatus(mine)[1] : '';
+  const own = end === 'closed' && !sure && mine.resolutionType !== 'noLongerValid' && (String(mine.actionTaken) === option || (!mine.actionTaken && !refused));
+  if (!end || (end === 'gone' && !details)) toast('The outcome is still unknown. Refresh the page to check the latest decision.', 9000);
+  else if (end === 'gone') toast((shared ? 'The shared demo' : 'The demo') + ' has changed. The latest decisions are now on screen.', 9000);
+  else if (own) toast('Done: ' + name + '.' + (closed.length ? ' ' + selfClosedText(closed) : ''), 9000);
+  else if (end === 'closed') toast(mine.title + ': ' + label.charAt(0).toLowerCase() + label.slice(1) + '.', 9000);
+  else if (end === 'failed') toast(label + '.', 9000);
+  else if (sure && !analysed) toast('SCO did not take the choice: ' + refused.message.replace(/\.$/, '') + '. Review the latest numbers before choosing.', 9000);
+  else toast('The options are ready. Review the latest numbers before choosing.', 9000);
+  if (end) { await loadPicklist().catch(() => {}); await nextLot(); }
 }
 
 // Baskets & BOM: one row per basket; a click opens its bill of materials.
@@ -900,6 +972,7 @@ document.getElementById('reset').addEventListener('click', async () => {
   if (!confirm('Reset the demo? Every decision is undone and the four issues come back.')) return;
   busy('Reset demo', 'Undoing every decision: reservations, received trucks, moved stock, issues…');
   try {
+    loadNo++;
     await api('/reset', {method: 'POST'});
     busyDetail('Data back to Monday 07:30. SCO is analysing the issues again…');
     for (let i = 0; i < 60; i++) {
@@ -920,7 +993,19 @@ document.getElementById('reset').addEventListener('click', async () => {
 
 demoLogin();
 if (auth) loadAll().catch(e => { if (e.message !== '401') toast(e.message, 8000); }); else showLogin();
-setInterval(() => { if (auth && !busyOn && !deciding && !document.hidden && state && state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) loadAll().catch(() => {}); }, 5000);
+// While SCO works on an issue, and for a minute after a decision, read the brief every 5 s; the rest of the page only
+// when something in it changed.
+let polling = false;
+async function poll() {
+  if (!auth || busyOn || deciding || polling || document.hidden || !state) return;
+  if (Date.now() > followUntil && !state.decisions.some(c => c.status !== 'closed' && c.analysisStatus !== 'workflow')) return;
+  polling = true;
+  const no = loadNo;
+  try { const next = await briefSoon(); if (next && no === loadNo && JSON.stringify(next) !== JSON.stringify(state)) await loadAll(); }
+  catch (e) { /* 401: the login box is open; another read failing: the next one tries again */ }
+  finally { polling = false; }
+}
+setInterval(poll, 5000);
 </script>
 </body>
 </html>

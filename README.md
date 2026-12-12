@@ -1,12 +1,20 @@
 # BasketLoop
 
-<!-- The TL;DR block below goes unchanged into the Open Exchange listing. -->
-> **TL;DR** — **BasketLoop** gives Sam one Monday-morning screen (14 Dec 2026, 07:30) with four decisions, each an SCO issue with its cause, impact and options: a gingerbread lot that reaches the 21-day shelf-life cutoff at 16:46, candy canes short for today's orders, an overdue truck to check at the dock, and humid air ahead for the racks by the loading doors. Every CrunchCo gift basket is assembled from components (`BOM.csv`), so all four come down to the same thing: complete baskets shipped to the stores before Christmas. Sam picks an option, the action runs (reservations, dock receipt, stock move, a REST reminder to the supplier) and SCO closes the issue, or closes it by itself when the data no longer show the risk. Built on **InterSystems Supply Chain Orchestrator Community Edition 2026.1 (`2026.1-1.7.3`)** with the CrunchCo dataset: custom SCO objects, Business KPIs, BPL issue analysis with Workflow, Scenario Analysis with Embedded Python (`numpy`), an Interoperability Production, IRIS BI, a REST API with automatic interactive docs (Community Idea `DPI-I-767`) and a Power BI report.
+> **TL;DR** — It's Monday at 07:30. Sam has 70 Candy Canes. Of the 202 gift baskets due by tonight, 75 need Candy Canes, and together they need 133 units.
+>
+> I built BasketLoop on InterSystems Supply Chain Orchestrator 2026.1 CE to help Sam decide which baskets to reserve. Serving the earliest requested ship dates first covers **39 baskets**. Maximizing the basket count covers **43** and adds **$292.21 in margin**, but two more already-late baskets have to wait.
+>
+> What if the overdue truck is already at the dock? Confirming its arrival brings the stock to **510 Candy Canes**. SCO closes the shortage automatically.
 
-<!-- TODO before publishing: replace placeholders below with live URLs -->
-[Online demo (no install)](#for-judges-two-minutes) · [Bonus table](#bonus-table) · [For judges (2 minutes)](#for-judges-two-minutes) · [Architecture](#architecture) · [Measured results](#measured) · [Quick start (Docker & IPM)](#quick-start) · [Video demo (≤5 min)](#bonus-table)
+[Try the live demo](https://178-104-51-245.sslip.io/) · [Run locally](#quick-start) · [Measured results](#measured) · [Technology bonuses](#bonus-table) · [Architecture](#architecture)
 
-![BasketLoop Monday morning briefing, four SCO decisions and Baskets & BOM view](assets/brief-monday.png)
+**Try the delivery first.** Click **Sign in as Sam (demo)**. Compare A and B on the Candy Canes card without choosing either. On the truck card, click **Choose** next to **Confirm at the dock**. Watch the shortage close as SCO updates the stock.
+
+The demo is shared. These numbers describe the start of Monday's shift. **Reset demo** restarts the shift for everyone.
+
+![Sam's Monday briefing with four SCO decisions and the components needed for each gift basket](assets/brief-monday.png)
+
+The shortage and the truck are two of four SCO issues on the page. The other two are a gingerbread lot that reaches the 21-day shelf-life cutoff at 16:46 and humid air ahead for the racks by the loading doors. Behind the page, on `2026.1-1.7.3` with the CrunchCo dataset: custom SCO objects, Business KPIs, BPL issue analysis with Workflow, Scenario Analysis with Embedded Python (`numpy`), an Interoperability Production, IRIS BI, a REST API with automatic interactive docs (Community Idea `DPI-I-767`) and a Power BI report.
 
 ---
 
@@ -18,14 +26,14 @@
 | Business Intelligence Visualization | **Power BI** report *"Inbound: who to call"* on SCO data: [`bi/BasketLoop-Inbound.pbix`](bi/BasketLoop-Inbound.pbix) (opens with the data imported) and its source project [`bi/powerbi/`](bi/powerbi/) (PBIP: TMDL model, PBIR report). Connects over ODBC (driver *InterSystems IRIS ODBC35*) as the read-only user `bi` to three SQL views ([`src/BasketLoop/Setup/BI.cls`](src/BasketLoop/Setup/BI.cls)). Pick a supplier to filter every visual, compare `% late vs promised` with `% late vs requested`, and see which overdue truck to call first for today's short component. Preview: [`bi/inbound-preview.png`](bi/inbound-preview.png). Checked by [`tests/e2e/bi.sh`](tests/e2e/bi.sh) against [`scripts/reference_bi.py`](scripts/reference_bi.py). | + |
 | Embedded Python | Exact joint basket-allocation solver using `numpy` in `BasketLoop.SAM.Allocation.Optimize` ([`src/BasketLoop/SAM/Allocation.cls`](src/BasketLoop/SAM/Allocation.cls)), plus SHA-256-verified dataset fetcher in `BasketLoop.Setup.Install.FetchDatasetPy` ([`src/BasketLoop/Setup/Install.cls`](src/BasketLoop/Setup/Install.cls)). | + |
 | Docker Container Usage | [`Dockerfile`](Dockerfile) (based on `intersystems/supplychainorchestrator-community:2026.1-1.7.3`) and [`docker-compose.yml`](docker-compose.yml); 3-command start in [Quick start](#quick-start). | + |
-| IPM Package Deployment | [`module.xml`](module.xml) (`basketloop 1.0.0`, dependency `isc-supply-chain >=1.7.0`), install command and verification steps in [Quick start](#b-ipm-zpm-package-on-a-clean-sco-ce-20261-instance), verified end to end on a fresh SCO CE container by [`tests/e2e/ipm.sh`](tests/e2e/ipm.sh). `[TODO: link to the package on the public registry]` | |
+| IPM Package Deployment | [`module.xml`](module.xml) (`basketloop 1.0.0`, dependency `isc-supply-chain >=1.7.0`), install command and verification steps in [Quick start](#b-ipm-zpm-package-on-a-clean-sco-ce-20261-instance), verified end to end on a fresh SCO CE container by [`tests/e2e/ipm.sh`](tests/e2e/ipm.sh). | |
 | Online Demo | [https://178-104-51-245.sslip.io/](https://178-104-51-245.sslip.io/): click **Sign in as Sam (demo)**; the IRIS BI dashboard asks for `sam` / `BasketLoopDemo2026` (public on purpose). The Brief with `Reset demo`, `/docs/` and the IRIS BI dashboard, on a 2-vCPU, 4 GB Linux server. Deployed with [`deploy/`](deploy/): Caddy allowlist (404 before IRIS for everything else), admin passwords changed from the image's default, a fresh container every night at 03:30 UTC, single-process Apache + `Maximum_Server_Connections=6`. Checked from outside with [`deploy/loadtest.py`](deploy/loadtest.py) on 10 Dec 2026: five visitors at once, then twelve new dashboard sessions with 20 REST calls; no request failed, at most 2 license units in use, no `License limit exceeded`. | + |
 | Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test Task 2's lot/reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](tests/BasketLoop/Test/AutoDocs.cls). | + |
 | Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](bugs/kpi-description-over-128/)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](bugs/sam-transformation-error/)). | + |
-| Complete the Survey | `[TODO: date submitted]` | `[TODO]` |
-| First Article on Developer Community | `[TODO: DC article 1 URL — SCO architecture, BOM, SAM, Workflow]` | `[TODO]` |
-| Second Article on Developer Community | `[TODO: DC article 2 URL — SCO 2026.1 CE real-world traps and fixes]` | `[TODO]` |
-| Video | `[TODO: YouTube URL + downloadable MP4 link from GitHub Releases (≤5 min)]` | `[TODO]` |
+| Complete the Survey | — | |
+| First Article on Developer Community | — | |
+| Second Article on Developer Community | — | |
+| Video | — | |
 
 ---
 
@@ -53,7 +61,7 @@ docker compose up -d --build --wait
 
 Power BI report (Windows, Power BI Desktop): [`bi/BasketLoop-Inbound.pbix`](bi/BasketLoop-Inbound.pbix) opens and filters **without any driver**, with the data of a fresh start already inside. The ODBC driver is needed only to **Refresh** from your running instance: *InterSystems IRIS ODBC35* (64-bit) from the [InterSystems components download page](https://downloads.intersystems.com/components), or, without an InterSystems account, from the courtesy copy in [`intersystems-community/iris-driver-distribution`](https://github.com/intersystems-community/iris-driver-distribution/tree/main/ODBC/windows). Open `bi/BasketLoop-Inbound.pbix`, verify **Transform data → Edit parameters** (`IrisHost` `127.0.0.1`, `IrisPort` `1972` or your `BL_SUPERSERVER_PORT`), then click **Refresh**; when prompted for credentials, choose **Database** and enter `bi` / `bi-readonly`.
 
-### Five steps to test the closed loop
+### Six steps to test the closed loop
 
 The sentence at the top of the page is built from the live state. After `Reset demo` it reads: *"4 decisions wait for you. 202 baskets are due by tonight; 75 of them need Candy Canes (12 ct), which is short. Humidity in "Racks by the loading doors" goes above 60% on Tue 15 Dec 08:00 (peak 62.4%), with 2,480 sensitive units stored there."* It changes after every decision.
 
@@ -62,23 +70,23 @@ The sentence at the top of the page is built from the live state. After `Reset d
    - **134** late sales orders (open or partly shipped, units still to ship, requested ship date before Monday; order value `$13,622.28`; 16 more orders still say `PartialShip` although every line has shipped, so they are not counted; `scripts/reference_dashboard.py`),
    - **40.4%** supplier late deliveries vs promised date (`673` of `1,667` delivered shipments; SCO rounds up to `41`),
    - **62.4% RH** peak zone humidity in the next 72 hours (racks by the loading doors).
-2. **Make decisions on Sam's four SCO issue cards:**
+2. **First path, the truck is at the dock:** compare **A** and **B** on the shortage card without choosing either, then click **Choose** next to **Confirm at the dock** on the truck card. The app receives the 3 lots of truck `d9882c88` (`440` Candy Canes, `370` Peppermint Bark, `60` Chocolate Covered Pretzels) and closes the truck issue. Shippable Candy Canes go from `70` to `510` against `133` needed, and at the KPI update that follows SCO closes the shortage issue **by itself** (`resolutionType = noLongerValid`). Nothing is reserved. Then click **Reset demo**: the second path starts again from Monday `07:30`.
+3. **Second path, the truck is not there:** decide on the cards in this order:
    - **Lots leaving the 21-day window:** 93 units of Gingerbread Cookies (`PART004`, lot `7c6c1fec`, `$418.50`) reach the 21-day cutoff at **16:46 today**. Click **Pick today** → the BPL resumes from the Workflow task, reserves **47** open `PROD001`/`PROD008` lines, each with its whole BOM in one transaction, and closes the issue. The **Next-lot API** tab switches automatically from `7c6c1fec` to `258f96f8` (marking `7c6c1fec` as `FULLY_RESERVED`), and the **Pick list** tab lists what to take from the shelf, lot by lot, with a **Print pick list** button.
-   - **Components short for today (Scenario Analysis):** orders due by Monday need **133** Candy Canes (`PART001`) against **70** shippable on hand. SCO's Scenario Analysis compares three actionable options on isolated snapshots: **A** oldest orders first (`39` baskets, `$1,134.86` margin, `23` late baskets left out), **B** most baskets & margin (`43` baskets, `$1,427.07` margin, `25` late baskets left out — computed with Embedded Python + `numpy`), and **C** oldest first + REST reminder to the nearest overdue truck (`d9882c88`, Cocoa Ridge Chocolatiers, 440 Candy Canes). Pick **B** or **C** — the call action writes real reservations (and, for C, sends a REST call to the mock supplier portal visible in **Visual Trace**).
-   - **Overdue trucks to check at the dock (self-closing demo):** if you click **Reset demo** and instead choose **Confirm at the dock** on truck `d9882c88` *before* deciding the shortage, the app receives its 3 lots (`440` Candy Canes, `370` Peppermint Bark, `60` Chocolate Covered Pretzels), shippable Candy Canes go to `510` against `133` needed, and at the next KPI update SCO closes the Candy Cane shortage issue **by itself** (`resolutionType = noLongerValid`).
-   - **Humid zones in the next 72 hours:** racks by the loading doors hit **62.4% RH** on Tuesday at `08:00` (above the 60% GCCA limit). Click **Move to Chocolate room (closed)** → moves `2,480` sensitive shippable units (`70` Candy Canes + `2,410` Peppermint Bark, `$14,635.00`) to the closed room (max `40.0% RH`) and closes the issue. (After **Confirm at the dock**, the received Candy Canes and Peppermint Bark are stored in the same racks and move with them.)
-3. **Open the tabs under the cards:**
+   - **Components short for today (Scenario Analysis):** orders due by Monday need **133** Candy Canes (`PART001`) against **70** shippable on hand. SCO's Scenario Analysis compares three actionable options on isolated snapshots: **A** oldest orders first (`39` baskets, `$1,134.86` margin, `23` late baskets left out), **B** most baskets & margin (`43` baskets, `$1,427.07` margin, `25` late baskets left out — computed with Embedded Python + `numpy`), and **C** oldest first + REST reminder to the nearest overdue truck (`d9882c88`, Cocoa Ridge Chocolatiers, 440 Candy Canes). Pick **B** or **C** — the call action writes real reservations (and, for C, sends a REST call to the mock supplier portal visible in **Visual Trace**). After **C**, SCO closes the truck issue by itself too: its supplier was reminded today.
+   - **Humid zones in the next 72 hours:** racks by the loading doors hit **62.4% RH** on Tuesday at `08:00` (above the 60% GCCA limit). Click **Move to Chocolate room (closed)** → moves `2,480` sensitive shippable units (`70` Candy Canes + `2,410` Peppermint Bark, `$14,635.00`) to the closed room (max `40.0% RH`) and closes the issue. (On the first path, the Candy Canes and Peppermint Bark received from the truck are stored in the same racks and move with them.)
+4. **Open the tabs under the cards:**
    - **Baskets & BOM:** the 8 gift baskets with the units due by tonight, their margin and status; click a basket for its BOM. *Due by tonight* = order lines of open or partially shipped orders with requested ship date ≤ Monday 14 Dec, not yet shipped and not reserved (the same lines as the shortage issue). After `Reset demo`: `202` due, `75` of them short of Candy Canes (`70` free shippable units, `133` needed; `70` on hand, below SCO's inventory threshold of `700`–`2,430`), with `9` overdue trucks carrying `2,198` Candy Canes, the nearest `d9882c88` expected Wed 16 Dec 07:30 with the supplier's usual delay (`scripts/reference_baskets.py`).
    - **Humidity, next 72 h:** hourly relative humidity of the outdoor air and the three storage zones, with the 50% and 60% lines; the racks by the loading doors go above 60% for `3` hours, peak `62.4%` on Tue 15 Dec 08:00 (`scripts/reference_humidity.py`). Arrow keys move along the hours; the readings are also available as a table.
 
 ![Humidity next 72 hours chart and zone summary](assets/humidity-72h.png)
 
-4. **Check the native IRIS tools** from the **Under the hood** row, **and the Power BI report**:
+5. **Check the native IRIS tools** from the **Under the hood** row, **and the Power BI report**:
    - **IRIS BI dashboard:** `BasketLoop/Warehouse.dashboard` (6 widgets on business-clock cubes + SCO's `SupplyShipmentCube`).
    - **API docs (`DPI-I-767`):** `/api/basketloop/v1/docs/` — interactive OpenAPI explorer generated automatically on compile, with live **Try it out**.
    - **Workflow inbox** and **Messages and Visual Trace** (local Docker, Management Portal login; hidden for users without `%Ens_Portal:U` such as `sam`): verify that every decision is a standard SCO Workflow task and every weather fetch / supplier reminder is traced in the Production.
    - **Power BI (`bi/BasketLoop-Inbound.pbix`):** pick a supplier in *Filter by supplier*, inspect the disjoint late-truck categories (`Both`, `Past ETA only`, `Expected late only`) and compare `% late vs promised` against `% late vs requested`. After a decision in the page, click **Refresh**: the *Call first* table updates with Sam's decision (for example `Supplier reminded today`).
-5. **Click `Reset demo`:** reservations, received lots, Workflow tasks, weather mode and the 4 SCO issues go back to Monday `07:30`; the 4 issues are ready again after about 30 seconds (`scripts/benchmark.sh`).
+6. **Click `Reset demo`:** reservations, received lots, Workflow tasks, weather mode and the 4 SCO issues go back to Monday `07:30`; the 4 issues are ready again after about 30 seconds (`scripts/benchmark.sh`).
 
 ### Views at a glance
 
@@ -179,8 +187,7 @@ Scope: unshipped open lines with requested ship date ≤ Monday 14 Dec 2026 (`sc
 
 ### 3. Startup, reset, and API latency
 
-One run of `bash scripts/benchmark.sh --build` on Docker with 16 CPUs and 7.2 GiB of memory (`supplychainorchestrator-community:2026.1-1.7.3`, already pulled).
-<!-- Run of 6/12 on the code of that day (DEVLOG). Rerun on the final commit before submission. -->
+One run of `bash scripts/benchmark.sh --build` on 6 Dec 2026, on Docker with 16 CPUs and 7.2 GiB of memory (`supplychainorchestrator-community:2026.1-1.7.3`, already pulled).
 
 | Step | Measured |
 | --- | ---: |
@@ -242,8 +249,6 @@ zn "SC"
 zpm "load /path/to/BasketLoop"
 ```
 
-`[TODO: once the package is on the public registry, zpm "install basketloop" instead of load]`
-
 Before compiling the cubes, the package creates the 4 custom SCO objects; on activation it fetches the CrunchCo CSVs and checks them against their SHA-256 (`BasketLoop.Setup.Install.EnsureDataset`), then builds the cubes, KPIs and dashboard, adds its hosts to SCO's running production and copies the Brief page to `/csp/basketloop/index.html`. Open the page through your web gateway; it asks for the IRIS user and password. The 4 issues of Monday reach Sam by themselves once the install ends, without a restart.
 
 The package expects a clean instance: it loads the CrunchCo dataset only if `SC` holds no products, and its numbers and tests are CrunchCo's. What it changes on the instance:
@@ -255,7 +260,6 @@ The package expects a clean instance: it loads the CrunchCo dataset only if `SC`
 
 **How to verify the IPM installation succeeded:**
 
-<!-- Rerun tests/e2e/ipm.sh on the final commit before submission. -->
 ```objectscript
 zn "SC"
 // 1. basketloop 1.0.0 next to isc-supply-chain 1.7.3
@@ -282,6 +286,7 @@ Expected: `7c6c1fec-05e8-4c04-864c-c1be8d6d942e` (`93` free units, pick by `2026
 
 - **Unit tests (69 methods):** [`tests/run.script`](tests/run.script) (or `zpm "test basketloop"`), covering allocation (`Allocation`), reservations & no-double-count (`Reservations`), next-expiring lot API (`Lots`), the baskets view and the 72-hour humidity series (`Baskets`), dock arrivals, risk episodes and issues closed by mistake (`Dock`), humidity psychrometrics (`Humidity`), IRIS BI pivots & KPIs (`Dashboard`), BI SQL views & least-privilege `bi` user (`BI`), automatic `/docs` on both spec-first and legacy `%CSP.REST` classes (`AutoDocs`), and setup invariants (`Setup`). They run on the live data, each test in a transaction that is rolled back, so run them on a fresh container or after `Reset demo`; while they run, the risk and weather services pause.
 - **End-to-end scripts (11 scripts in [`tests/e2e/`](tests/e2e/)):** `flows.sh` (both Monday paths + Tuesday episode rollover), `api.sh` (Task 2 + AutoDocs, including two simultaneous reservations of the same line), `humidity.sh`, `dashboard.sh`, `reset.sh` (including 40 consecutive `GET /brief` checks after Reset), `start.sh` (5 fresh starts in a row, each with the 4 issues waiting for Sam), `livetests.sh` (the unit tests on the running app leave Sam's issues alone), `ipm.sh` (the IPM install of the Quick start on a fresh SCO CE container), `baskets.sh` (`/baskets` and `/humidity` against `scripts/reference_baskets.py` and `scripts/reference_humidity.py`, then a decision), `sam.sh` (the demo user: what he cannot open, then the whole loop including reservations as `sam` with the same results as `SuperUser`) and `bi.sh` (the three views read as `bi` through the superserver and through the ODBC driver of the Power BI report, against `scripts/reference_bi.py`, including the supplier filter; the Power BI project files and the `.pbix`).
+- **Page test ([`tests/page/decisions.mjs`](tests/page/decisions.mjs)):** the Brief page in Chromium (Playwright) against a small fake API that replays the answers of the real one after `Reset demo`. 15 cases that are hard to provoke on a live instance: SCO refuses a choice with `409` while it analyses the issue again, another visitor decides or resets the shared demo first, the network fails, the session expires, SCO closes the shortage some seconds after the truck. In every case the choice is sent once, and the page reports only what SCO shows.
 - **Online demo hardening & load test ([`deploy/`](deploy/)):** [`deploy/Caddyfile`](deploy/Caddyfile) allows only the demo routes (returning `404` before IRIS for Management Portal, SCO/IRIS APIs, and traversal encodings), [`deploy/docker-compose.demo.yml`](deploy/docker-compose.demo.yml) binds the superserver and web gateway to `127.0.0.1` only, [`deploy/nightly-reset.sh`](deploy/nightly-reset.sh) recreates the `sco` container nightly and changes the `SuperUser`/`_SYSTEM`/`Admin` passwords from the image's default before opening Caddy, and [`webgateway/apache-mpm-worker.conf`](webgateway/apache-mpm-worker.conf) + [`webgateway/CSP.ini`](webgateway/CSP.ini) keep Community Edition connections capped at 6 (verified by [`deploy/loadtest.py`](deploy/loadtest.py) under 5 concurrent visitors and 12 uncached dashboard sessions with zero `License limit exceeded` errors).
 - **Reference scripts ([`scripts/`](scripts/)):** run `bash scripts/fetch_dataset.sh` once locally, then run `scripts/measure.py` and `scripts/reference_*.py` to reproduce every number independently of IRIS.
 

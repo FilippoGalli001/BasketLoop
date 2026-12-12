@@ -29,3 +29,4 @@ bi/powerbi/**/.pbi/cache.abf
 Thumbs.db
 .vscode/
 __pycache__/
+node_modules/
