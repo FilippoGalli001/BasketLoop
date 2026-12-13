@@ -12,7 +12,7 @@ What if the overdue truck is already at the dock? Confirming its arrival brings 
 
 The demo is shared. **Reset demo** restores Monday morning for everyone. The server also resets nightly at 03:30 UTC.
 
-![Sam's Monday briefing with four SCO decisions and the components needed for each gift basket](assets/brief-monday.png)
+![Sam's Monday briefing with four SCO decisions and the components needed for each gift basket](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/brief-monday.png)
 
 ## A Monday morning at CrunchCo
 
@@ -43,7 +43,7 @@ docker compose up -d --build --wait
 
 Open [the Brief](http://localhost:52773/brief/) and sign in with the local account below. `--wait` returns once SCO is healthy and the gateway is running. SCO may still be analysing issues. The four decisions appeared about 20 seconds after container startup in my [local benchmark](#startup-reset-and-api-latency) and after 35 seconds on the two-vCPU demo server.
 
-During the build, [fetch_dataset.sh](scripts/fetch_dataset.sh) downloads 17 CrunchCo CSVs from [the pinned dataset](https://github.com/isc-chlangle/sc-developer-contest-setup) at commit `90f15b90705043aab2cd79092db925acc3604a62` and verifies the [SHA-256 manifest](data/crunchco.sha256). [iris.script](iris.script) and [Setup.Install](src/BasketLoop/Setup/Install.cls) load the data and configure SCO.
+During the build, [fetch_dataset.sh](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/fetch_dataset.sh) downloads 17 CrunchCo CSVs from [the pinned dataset](https://github.com/isc-chlangle/sc-developer-contest-setup) at commit `90f15b90705043aab2cd79092db925acc3604a62` and verifies the [SHA-256 manifest](https://github.com/FilippoGalli001/BasketLoop/blob/main/data/crunchco.sha256). [iris.script](https://github.com/FilippoGalli001/BasketLoop/blob/main/iris.script) and [Setup.Install](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Install.cls) load the data and configure SCO.
 
 Set `BL_WEB_PORT` and `BL_SUPERSERVER_PORT` in `.env` to override the defaults.
 
@@ -53,7 +53,7 @@ Set `BL_WEB_PORT` and `BL_SUPERSERVER_PORT` in `.env` to override the defaults.
 | **Interactive API Docs (`DPI-I-767`)** | `http://localhost:52773/api/basketloop/v1/docs/` | No login to browse; `SuperUser` / `SYS` for Try it out |
 | **IRIS BI Dashboard** | `http://localhost:52773/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard` | `SuperUser` / `SYS` |
 | **Workflow Inbox** | `http://localhost:52773/csp/sc/EnsPortal.WFWorklist.zen?$NAMESPACE=SC` | `SuperUser` / `SYS` |
-| **Power BI report (ODBC)** | [`bi/BasketLoop-Inbound.pbix`](bi/BasketLoop-Inbound.pbix): server `127.0.0.1`, port `1972` (superserver) | `bi` / `bi-readonly` (read-only, three views) |
+| **Power BI report (ODBC)** | [`bi/BasketLoop-Inbound.pbix`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/BasketLoop-Inbound.pbix): server `127.0.0.1`, port `1972` (superserver) | `bi` / `bi-readonly` (read-only, three views) |
 
 Run `docker compose down` to stop and remove the containers.
 
@@ -61,7 +61,7 @@ Run `docker compose down` to stop and remove the containers.
 
 Start with a clean SCO CE 2026.1 instance and a configured web gateway. For a source install, clone this repository into a directory the IRIS process can read. If SCO runs in a container, use the path inside that container.
 
-The `supplychainorchestrator-community:2026.1-1.7.3` image does not ship IPM preinstalled, and installing IPM directly in the `SC` namespace fails on IRIS 2026.1 (`'Name' key value of 'zpm' was not found`). Install IPM in **`%SYS`** and map it globally first (this is what [`ipm.script`](ipm.script) does):
+The `supplychainorchestrator-community:2026.1-1.7.3` image does not ship IPM preinstalled, and installing IPM directly in the `SC` namespace fails on IRIS 2026.1 (`'Name' key value of 'zpm' was not found`). Install IPM in **`%SYS`** and map it globally first (this is what [`ipm.script`](https://github.com/FilippoGalli001/BasketLoop/blob/main/ipm.script) does):
 
 ```objectscript
 // 1. In %SYS: install IPM 0.10.10 and map it to every namespace
@@ -104,7 +104,7 @@ curl -s -u SuperUser:SYS "http://localhost:52773/api/basketloop/v1/lots/next?ite
 
 Expected: `7c6c1fec-05e8-4c04-864c-c1be8d6d942e` (`93` free units, pick by `2026-12-14 16:46:00`) with `5` skipped lots.
 
-[The IPM end-to-end test](tests/e2e/ipm.sh) runs the source install on a fresh SCO CE container with the standard gateway. It checks the issues, Brief page and dashboard as well.
+[The IPM end-to-end test](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh) runs the source install on a fresh SCO CE container with the standard gateway. It checks the issues, Brief page and dashboard as well.
 
 ## Architecture
 
@@ -129,19 +129,19 @@ flowchart LR
 
 | Component | Implementation | Source |
 | --- | --- | --- |
-| Supplier performance | SCO Business KPIs, the native `SupplyShipmentCube` and Power BI over ODBC | [KPIs](src/BasketLoop/Setup/Kpis.cls) · [SQL views](src/BasketLoop/Setup/BI.cls) |
-| Inventory and lot selection | ProductInventory, custom reservations and a spec-first IRIS REST API | [Lots](src/BasketLoop/Lots.cls) · [Reservations](src/BasketLoop/Reservations.cls) · [API spec](src/BasketLoop/API/spec.cls) |
-| Basket allocation | SCO Scenario Analysis and an Embedded Python solver using NumPy | [Policies](src/BasketLoop/Setup/Scenarios.cls) · [Solver](src/BasketLoop/SAM/Allocation.cls) |
-| Humidity monitoring | Open-Meteo through an Interoperability Production, storage zones and hourly readings | [Weather](src/BasketLoop/Weather/) · [Humidity](src/BasketLoop/Humidity.cls) · [Analysis](src/BasketLoop/BP/HumidityAnalysis.cls) |
-| Decisions | SCO Issue Management, BPL processes and Workflow | [Risk engine](src/BasketLoop/Risk/Engine.cls) · [Processes](src/BasketLoop/BP/) |
-| Analytics | Five custom IRIS BI cubes, the warehouse dashboard and the Brief | [Dashboard](src/BasketLoop/Setup/Dashboards.cls) · [Brief](webgateway/brief/index.html) · [Power BI](bi/) |
-| API documentation | A projection generates interactive docs on compile for spec-first and legacy REST classes | [AutoDocs](src/BasketLoop/Rest/AutoDocs.cls) · [Projection](src/BasketLoop/Rest/AutoDocsProjection.cls) |
+| Supplier performance | SCO Business KPIs, the native `SupplyShipmentCube` and Power BI over ODBC | [KPIs](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Kpis.cls) · [SQL views](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/BI.cls) |
+| Inventory and lot selection | ProductInventory, custom reservations and a spec-first IRIS REST API | [Lots](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Lots.cls) · [Reservations](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Reservations.cls) · [API spec](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/API/spec.cls) |
+| Basket allocation | SCO Scenario Analysis and an Embedded Python solver using NumPy | [Policies](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Scenarios.cls) · [Solver](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/SAM/Allocation.cls) |
+| Humidity monitoring | Open-Meteo through an Interoperability Production, storage zones and hourly readings | [Weather](https://github.com/FilippoGalli001/BasketLoop/tree/main/src/BasketLoop/Weather) · [Humidity](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Humidity.cls) · [Analysis](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/BP/HumidityAnalysis.cls) |
+| Decisions | SCO Issue Management, BPL processes and Workflow | [Risk engine](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Risk/Engine.cls) · [Processes](https://github.com/FilippoGalli001/BasketLoop/tree/main/src/BasketLoop/BP) |
+| Analytics | Five custom IRIS BI cubes, the warehouse dashboard and the Brief | [Dashboard](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Dashboards.cls) · [Brief](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/brief/index.html) · [Power BI](https://github.com/FilippoGalli001/BasketLoop/tree/main/bi) |
+| API documentation | A projection generates interactive docs on compile for spec-first and legacy REST classes | [AutoDocs](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocs.cls) · [Projection](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocsProjection.cls) |
 
 ### Design decisions
 
 **Reserve a complete basket.** The inventory contains 16 components and no finished gift baskets. I use the bill of materials (BOM) to reserve every component of an order line in one transaction. BasketLoop picks the first eligible lot to expire (FEFO), deducting reservations and excluding clearance stock and lots with 21 days or less remaining.
 
-**Use a business clock.** I built five cubes around [BasketLoop.Clock](src/BasketLoop/Clock.cls) so the same Monday shift can be replayed on any date. The native supplier cube still measures actual deliveries against promised and requested dates.
+**Use a business clock.** I built five cubes around [BasketLoop.Clock](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Clock.cls) so the same Monday shift can be replayed on any date. The native supplier cube still measures actual deliveries against promised and requested dates.
 
 **Group risks by decision.** A single `SC.Data.RiskItem` can represent a shortage across many orders. Sam can act on that shortage once, while the **Baskets & BOM** tab shows the effect on each basket type. If the risk returns on a later day, the engine creates a new episode because [SCO suppresses repeat issues for a closed record](https://github.com/intersystems-community/sco-bug-reports/issues/9).
 
@@ -158,7 +158,7 @@ flowchart LR
 | Late supplier deliveries | 40.4% | 673 of 1,667 delivered shipments arrived after the promised date. |
 | Peak zone humidity | 62.4% RH | Racks by the loading doors on Tuesday, 15 December at 08:00, within the next 72 hours. |
 
-The integer SCO KPIs round the two percentages for stock and deliveries up to 52 and 41. The Brief shows one decimal place. See the [dashboard calculations](scripts/reference_dashboard.py) and [humidity model](scripts/reference_humidity.py).
+The integer SCO KPIs round the two percentages for stock and deliveries up to 52 and 41. The Brief shows one decimal place. See the [dashboard calculations](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_dashboard.py) and [humidity model](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_humidity.py).
 
 ### Picking rules
 
@@ -186,7 +186,7 @@ Of the 202 baskets due by Monday, 75 need Candy Canes. These are unreserved, uns
 
 Compared with first come, first served, option A leaves four fewer late baskets waiting. Option B adds four baskets and $292.21 in margin over A, while leaving two more late baskets waiting. A basket is late if its requested ship date is before Monday.
 
-Margin is the basket list price minus the purchase cost of its BOM. I used the highest line value per unit for each basket and the unit purchase cost for each component. Margins range from `$3.24` for `PROD008` to `$41.74` for `PROD007`. [The allocation tests](tests/BasketLoop/Test/Allocation.cls) check A and B against the [reference calculation](scripts/reference_allocation.py).
+Margin is the basket list price minus the purchase cost of its BOM. I used the highest line value per unit for each basket and the unit purchase cost for each component. Margins range from `$3.24` for `PROD008` to `$41.74` for `PROD007`. [The allocation tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/BasketLoop/Test/Allocation.cls) check A and B against the [reference calculation](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_allocation.py).
 
 ### Startup, reset and API latency
 
@@ -215,19 +215,19 @@ On a local installation, a Management Portal user can also open **Workflow inbox
 
 | Native IRIS BI dashboard (`BasketLoop/Warehouse.dashboard`) | Interactive API docs (`DPI-I-767`, `/api/basketloop/v1/docs/`) |
 | --- | --- |
-| ![Native IRIS BI dashboard](assets/iris-bi-dashboard.png) | ![Interactive OpenAPI docs for DPI-I-767](assets/autodocs-dpi-i-767.png) |
+| ![Native IRIS BI dashboard](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/iris-bi-dashboard.png) | ![Interactive OpenAPI docs for DPI-I-767](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/autodocs-dpi-i-767.png) |
 
 The humidity chart shows three hours above 60% at the loading doors in the recorded replay. The closed chocolate room stays at 40%.
 
-![Humidity next 72 hours chart and zone summary](assets/humidity-72h.png)
+![Humidity next 72 hours chart and zone summary](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/humidity-72h.png)
 
 ### Power BI
 
-Open [Inbound: who to call](bi/BasketLoop-Inbound.pbix) in Power BI Desktop on Windows. The report includes the initial data and works offline without an ODBC driver. Pick a supplier in **Filter by supplier** and compare late deliveries against the promised and requested dates.
+Open [Inbound: who to call](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/BasketLoop-Inbound.pbix) in Power BI Desktop on Windows. The report includes the initial data and works offline without an ODBC driver. Pick a supplier in **Filter by supplier** and compare late deliveries against the promised and requested dates.
 
-All six suppliers were late on 33.0%–44.4% of deliveries against their promises. Against CrunchCo's requested dates, Prairie Crunch Snacks (40.4%) and Golden Oven Bakery (36.3%) stand apart from the other four (2.6%–10.5%). See the [supplier calculations](scripts/reference_bi.py).
+All six suppliers were late on 33.0%–44.4% of deliveries against their promises. Against CrunchCo's requested dates, Prairie Crunch Snacks (40.4%) and Golden Oven Bakery (36.3%) stand apart from the other four (2.6%–10.5%). See the [supplier calculations](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_bi.py).
 
-![Power BI report Inbound: who to call](bi/inbound-preview.png)
+![Power BI report Inbound: who to call](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/bi/inbound-preview.png)
 
 To refresh from a running instance, install **InterSystems IRIS ODBC35** (64-bit) from [InterSystems](https://downloads.intersystems.com/components) or the [community driver distribution](https://github.com/intersystems-community/iris-driver-distribution/tree/main/ODBC/windows). In **Transform data → Edit parameters**, check `IrisHost` and `IrisPort` against the [local settings](#docker). Choose **Refresh**, select **Database** and use the read-only Power BI account listed there. After option C, the *Call first* table shows **Supplier reminded today**.
 
@@ -239,12 +239,12 @@ Open the [API explorer](https://178-104-51-245.sslip.io/api/basketloop/v1/docs/)
 
 Run the tests on a fresh, dedicated instance. Some tests change data or recreate containers.
 
-- [Unit tests](tests/run.script) cover 69 methods. Run `zpm "test basketloop"` after a source install. Each test rolls back its transaction, and the risk and weather services pause during the suite.
-- [Eleven end-to-end scripts](tests/e2e/) cover installation, startup, both Monday paths, Tuesday rollover, concurrent reservations, resets, dashboard data, access permissions and BI. The ODBC check in [bi.sh](tests/e2e/bi.sh) requires the 64-bit Windows driver and otherwise skips that step.
-- [Browser tests](tests/page/decisions.mjs) run with `node tests/page/decisions.mjs` after installing Playwright and Chromium. A fake API simulates conflicts, another visitor's actions, network failures and delayed issue closure.
-- [Load tests](deploy/loadtest.py) exercise the online deployment. The [Compose override](deploy/docker-compose.demo.yml) binds the gateway and superserver to loopback. [Caddy](deploy/Caddyfile) restricts public routes. A [single Apache process](webgateway/apache-mpm-worker.conf) makes the [gateway connection limit](webgateway/CSP.ini) effective.
+- [Unit tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/run.script) cover 69 methods. Run `zpm "test basketloop"` after a source install. Each test rolls back its transaction, and the risk and weather services pause during the suite.
+- [Eleven end-to-end scripts](https://github.com/FilippoGalli001/BasketLoop/tree/main/tests/e2e) cover installation, startup, both Monday paths, Tuesday rollover, concurrent reservations, resets, dashboard data, access permissions and BI. The ODBC check in [bi.sh](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/bi.sh) requires the 64-bit Windows driver and otherwise skips that step.
+- [Browser tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/page/decisions.mjs) run with `node tests/page/decisions.mjs` after installing Playwright and Chromium. A fake API simulates conflicts, another visitor's actions, network failures and delayed issue closure.
+- [Load tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/loadtest.py) exercise the online deployment. The [Compose override](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/docker-compose.demo.yml) binds the gateway and superserver to loopback. [Caddy](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/Caddyfile) restricts public routes. A [single Apache process](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/apache-mpm-worker.conf) makes the [gateway connection limit](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/CSP.ini) effective.
 
-To reproduce the warehouse figures without IRIS, install Python with pandas, NumPy and SciPy, then run the [reference scripts](scripts/) from the repository root.
+To reproduce the warehouse figures without IRIS, install Python with pandas, NumPy and SciPy, then run the [reference scripts](https://github.com/FilippoGalli001/BasketLoop/tree/main/scripts) from the repository root.
 
 ```bash
 bash scripts/fetch_dataset.sh
@@ -262,7 +262,7 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 | --- | --- |
 | `Bind for 0.0.0.0:52773 failed: port is already allocated` | Another IRIS or SCO container uses the port. Stop it, or set other ports in `.env` (`BL_WEB_PORT`, `BL_SUPERSERVER_PORT`) and use them in the URLs. |
 | `unknown flag: --wait` | Docker Compose is older than v2.1.1. Update Docker, or run `docker compose up -d --build` and wait until `docker compose ps` shows `basketloop` as `healthy`. |
-| The build stops while downloading the CrunchCo CSVs, or on a SHA-256 mismatch | The build downloads an archive of a pinned commit from `github.com`, redirected to `codeload.github.com` ([`scripts/fetch_dataset.sh`](scripts/fetch_dataset.sh)). Check the network or proxy of Docker builds and build again. |
+| The build stops while downloading the CrunchCo CSVs, or on a SHA-256 mismatch | The build downloads an archive of a pinned commit from `github.com`, redirected to `codeload.github.com` ([`scripts/fetch_dataset.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/fetch_dataset.sh)). Check the network or proxy of Docker builds and build again. |
 | `401 Unauthorized` with `SuperUser` / `SYS` | The image ships these passwords expired; the build clears the flag. On an instance you installed yourself (IPM), see [Quick start B](#ipm). |
 | Pages answer `503`, IRIS logs `License limit exceeded` | The Community Edition license has 8 units. Many new browser sessions on the Management Portal or the IRIS BI portal can use them up. `docker compose restart sco` frees them. |
 | The Brief shows fewer than four decisions right after a start or `Reset demo` | SCO raises and analyses the issues from its per-minute task: wait about 30 seconds and reload. |
@@ -270,25 +270,25 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 
 ## Limitations and declared assumptions
 
-- **Two reference times.** The last recorded delivery was at 09:00 on Friday, 11 December. Of 110 undelivered shipments, 48 were past ETA then, 27 had an ETA after the requested date and 64 met at least one condition. Power BI distinguishes the two kinds of delay. The [dock analysis](scripts/reference_dock.py) checks overdue trucks against Monday at 07:30. Stock changes only when Sam confirms delivery.
-- **Weather and storage.** The [dataset notes](data/README.md) document component placement and outdoor air shares of 50% at the doors, 10% at the central racks and 0% in the chocolate room. Replay shifts the recorded Harrisburg week of 20–26 November to 14–20 December. Live and historical Open-Meteo modes are also available.
+- **Two reference times.** The last recorded delivery was at 09:00 on Friday, 11 December. Of 110 undelivered shipments, 48 were past ETA then, 27 had an ETA after the requested date and 64 met at least one condition. Power BI distinguishes the two kinds of delay. The [dock analysis](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_dock.py) checks overdue trucks against Monday at 07:30. Stock changes only when Sam confirms delivery.
+- **Weather and storage.** The [dataset notes](https://github.com/FilippoGalli001/BasketLoop/blob/main/data/README.md) document component placement and outdoor air shares of 50% at the doors, 10% at the central racks and 0% in the chocolate room. Replay shifts the recorded Harrisburg week of 20–26 November to 14–20 December. Live and historical Open-Meteo modes are also available.
 - **Incoming lots.** Shipment lines lack expiration dates. I use the latest expiry of the same component in stock. For truck `d9882c88` this gives 722 days for Candy Canes, 44 for Peppermint Bark and 47 for Chocolate Covered Pretzels.
 - **Mock supplier portal:** Option C's reminder calls a local mock HTTP endpoint inside the Production (`BasketLoop Mock Supplier Portal`) so the outbound REST call appears in Visual Trace without external credentials.
-- **Scenario Analysis delta views on repeated resets:** each SCO Scenario Analysis run creates delta views and tables in schema `SAM` owned by `_Ensemble`; repeated `Reset demo` calls leave previous snapshot views behind. On the online demo, [`deploy/nightly-reset.sh`](deploy/nightly-reset.sh) recreates the `sco` container every night so the instance starts clean.
-- **Default local credentials:** `SuperUser/SYS` and `bi/bi-readonly` are local Docker defaults; change them (`.env`, `BasketLoop.Setup.BI.SetPassword`) before exposing the app. The online demo deploys behind [`deploy/Caddyfile`](deploy/Caddyfile) with the admin passwords changed from the image's default (`BL_ADMIN_PASSWORD`), superserver port `1972` closed externally, and the least-privilege demo user `sam` (`BasketLoop_Sam` + REST application role `BasketLoop_App`).
+- **Scenario Analysis delta views on repeated resets:** each SCO Scenario Analysis run creates delta views and tables in schema `SAM` owned by `_Ensemble`; repeated `Reset demo` calls leave previous snapshot views behind. On the online demo, [`deploy/nightly-reset.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/nightly-reset.sh) recreates the `sco` container every night so the instance starts clean.
+- **Default local credentials:** `SuperUser/SYS` and `bi/bi-readonly` are local Docker defaults; change them (`.env`, `BasketLoop.Setup.BI.SetPassword`) before exposing the app. The online demo deploys behind [`deploy/Caddyfile`](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/Caddyfile) with the admin passwords changed from the image's default (`BL_ADMIN_PASSWORD`), superserver port `1972` closed externally, and the least-privilege demo user `sam` (`BasketLoop_Sam` + REST application role `BasketLoop_App`).
 
 ## Bonus Table
 
 | Bonus Title | Proof | Added |
 | --- | --- | --- |
-| Build Your Own Dataset | Warehouse storage zones, component placement, and Harrisburg weather dataset in [`data/basketloop/`](data/basketloop/), [`data/weather/`](data/weather/), and [`data/README.md`](data/README.md), loaded into custom SCO objects `SC.Data.StorageZone` and `SC.Data.HumidityReading` ([`src/BasketLoop/Setup/Objects.cls`](src/BasketLoop/Setup/Objects.cls), [`src/BasketLoop/Humidity.cls`](src/BasketLoop/Humidity.cls)). | + |
-| Business Intelligence Visualization | **Power BI** report *"Inbound: who to call"* on SCO data: [`bi/BasketLoop-Inbound.pbix`](bi/BasketLoop-Inbound.pbix) (opens with the data imported) and its source project [`bi/powerbi/`](bi/powerbi/) (PBIP: TMDL model, PBIR report). Connects over ODBC (driver *InterSystems IRIS ODBC35*) as the read-only user `bi` to three SQL views ([`src/BasketLoop/Setup/BI.cls`](src/BasketLoop/Setup/BI.cls)). Pick a supplier to filter every visual, compare `% late vs promised` with `% late vs requested`, and see which overdue truck to call first for today's short component. Preview: [`bi/inbound-preview.png`](bi/inbound-preview.png). Checked by [`tests/e2e/bi.sh`](tests/e2e/bi.sh) against [`scripts/reference_bi.py`](scripts/reference_bi.py). | + |
-| Embedded Python | Exact joint basket-allocation solver using `numpy` in `BasketLoop.SAM.Allocation.Optimize` ([`src/BasketLoop/SAM/Allocation.cls`](src/BasketLoop/SAM/Allocation.cls)), plus SHA-256-verified dataset fetcher in `BasketLoop.Setup.Install.FetchDatasetPy` ([`src/BasketLoop/Setup/Install.cls`](src/BasketLoop/Setup/Install.cls)). | + |
-| Docker Container Usage | [`Dockerfile`](Dockerfile) (based on `intersystems/supplychainorchestrator-community:2026.1-1.7.3`) and [`docker-compose.yml`](docker-compose.yml); 3-command start in [Quick start](#quick-start). | + |
-| IPM Package Deployment | [`module.xml`](module.xml) (`basketloop 1.0.0`, dependency `isc-supply-chain >=1.7.0`), install command and verification steps in [Quick start](#ipm), verified end to end on a fresh SCO CE container by [`tests/e2e/ipm.sh`](tests/e2e/ipm.sh). | |
-| Online Demo | [https://178-104-51-245.sslip.io/](https://178-104-51-245.sslip.io/): click **Sign in as Sam (demo)**; the IRIS BI dashboard asks for `sam` / `BasketLoopDemo2026` (public on purpose). The Brief with `Reset demo`, `/docs/` and the IRIS BI dashboard, on a 2-vCPU, 4 GB Linux server. Deployed with [`deploy/`](deploy/): Caddy allowlist (404 before IRIS for everything else), admin passwords changed from the image's default, a fresh container every night at 03:30 UTC, single-process Apache + `Maximum_Server_Connections=6`. Checked from outside with [`deploy/loadtest.py`](deploy/loadtest.py) on 10 Dec 2026: five visitors at once, then twelve new dashboard sessions with 20 REST calls; no request failed, at most 2 license units in use, no `License limit exceeded`. | + |
-| Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test the lot and reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](tests/BasketLoop/Test/AutoDocs.cls). | + |
-| Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](bugs/kpi-description-over-128/)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](bugs/sam-transformation-error/)). | + |
+| Build Your Own Dataset | Warehouse storage zones, component placement, and Harrisburg weather dataset in [`data/basketloop/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/data/basketloop), [`data/weather/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/data/weather), and [`data/README.md`](https://github.com/FilippoGalli001/BasketLoop/blob/main/data/README.md), loaded into custom SCO objects `SC.Data.StorageZone` and `SC.Data.HumidityReading` ([`src/BasketLoop/Setup/Objects.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Objects.cls), [`src/BasketLoop/Humidity.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Humidity.cls)). | + |
+| Business Intelligence Visualization | **Power BI** report *"Inbound: who to call"* on SCO data: [`bi/BasketLoop-Inbound.pbix`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/BasketLoop-Inbound.pbix) (opens with the data imported) and its source project [`bi/powerbi/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bi/powerbi) (PBIP: TMDL model, PBIR report). Connects over ODBC (driver *InterSystems IRIS ODBC35*) as the read-only user `bi` to three SQL views ([`src/BasketLoop/Setup/BI.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/BI.cls)). Pick a supplier to filter every visual, compare `% late vs promised` with `% late vs requested`, and see which overdue truck to call first for today's short component. Preview: [`bi/inbound-preview.png`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/inbound-preview.png). Checked by [`tests/e2e/bi.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/bi.sh) against [`scripts/reference_bi.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_bi.py). | + |
+| Embedded Python | Exact joint basket-allocation solver using `numpy` in `BasketLoop.SAM.Allocation.Optimize` ([`src/BasketLoop/SAM/Allocation.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/SAM/Allocation.cls)), plus SHA-256-verified dataset fetcher in `BasketLoop.Setup.Install.FetchDatasetPy` ([`src/BasketLoop/Setup/Install.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Install.cls)). | + |
+| Docker Container Usage | [`Dockerfile`](https://github.com/FilippoGalli001/BasketLoop/blob/main/Dockerfile) (based on `intersystems/supplychainorchestrator-community:2026.1-1.7.3`) and [`docker-compose.yml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/docker-compose.yml); 3-command start in [Quick start](#quick-start). | + |
+| IPM Package Deployment | [`module.xml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/module.xml) (`basketloop 1.0.0`, dependency `isc-supply-chain >=1.7.0`), install command and verification steps in [Quick start](#ipm), verified end to end on a fresh SCO CE container by [`tests/e2e/ipm.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh). | |
+| Online Demo | [https://178-104-51-245.sslip.io/](https://178-104-51-245.sslip.io/): click **Sign in as Sam (demo)**; the IRIS BI dashboard asks for `sam` / `BasketLoopDemo2026` (public on purpose). The Brief with `Reset demo`, `/docs/` and the IRIS BI dashboard, on a 2-vCPU, 4 GB Linux server. Deployed with [`deploy/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/deploy): Caddy allowlist (404 before IRIS for everything else), admin passwords changed from the image's default, a fresh container every night at 03:30 UTC, single-process Apache + `Maximum_Server_Connections=6`. Checked from outside with [`deploy/loadtest.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/loadtest.py) on 10 Dec 2026: five visitors at once, then twelve new dashboard sessions with 20 REST calls; no request failed, at most 2 license units in use, no `License limit exceeded`. | + |
+| Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test the lot and reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/BasketLoop/Test/AutoDocs.cls). | + |
+| Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/kpi-description-over-128)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/sam-transformation-error)). | + |
 | Complete the Survey | — | |
 | First Article on Developer Community | — | |
 | Second Article on Developer Community | — | |
@@ -296,9 +296,9 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 
 ## Credits and third-party licenses
 
-- **BasketLoop** (internal package `BasketLoop.*`): [MIT License](LICENSE), Copyright (c) 2026 Filippo Galli.
+- **BasketLoop** (internal package `BasketLoop.*`): [MIT License](https://github.com/FilippoGalli001/BasketLoop/blob/main/LICENSE), Copyright (c) 2026 Filippo Galli.
 - **AI assistance:** AI coding assistants (Claude and Gemini) helped draft code, tests, and design reviews; I chose the problem and architecture, verified every SCO and IRIS API on the real container, and reviewed every change.
-- **Web gateway configuration:** [`webgateway/CSP.conf`](webgateway/CSP.conf) and [`webgateway/CSP.ini`](webgateway/CSP.ini) start from the files in [`intersystems-community/sco-community-setup-example`](https://github.com/intersystems-community/sco-community-setup-example) (commit `6e01194`), MIT License, Copyright (c) 2026 InterSystems Developer Community ([`webgateway/LICENSE-sco-community-setup-example`](webgateway/LICENSE-sco-community-setup-example)); I added the Brief page alias and the connection limits. [`tests/e2e/ipm/CSP.ini`](tests/e2e/ipm/CSP.ini) is the example's file, unchanged (the web gateway of the IPM test).
+- **Web gateway configuration:** [`webgateway/CSP.conf`](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/CSP.conf) and [`webgateway/CSP.ini`](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/CSP.ini) start from the files in [`intersystems-community/sco-community-setup-example`](https://github.com/intersystems-community/sco-community-setup-example) (commit `6e01194`), MIT License, Copyright (c) 2026 InterSystems Developer Community ([`webgateway/LICENSE-sco-community-setup-example`](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/LICENSE-sco-community-setup-example)); I added the Brief page alias and the connection limits. [`tests/e2e/ipm/CSP.ini`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm/CSP.ini) is the example's file, unchanged (the web gateway of the IPM test).
 - **CrunchCo contest dataset:** [`isc-chlangle/sc-developer-contest-setup`](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit `90f15b90705043aab2cd79092db925acc3604a62`), MIT License, Copyright (c) 2026 InterSystems Corporation.
 - **Weather data:** [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Power BI report:** made with Microsoft Power BI Desktop, which is not shipped with BasketLoop; `bi/powerbi/BasketLoopInbound.Report/StaticResources/SharedResources/BaseThemes/CY26SU02.json` is Power BI's built-in base theme, saved by Power BI Desktop with the project.
