@@ -4,9 +4,9 @@
 
 **TL;DR** — I built BasketLoop on InterSystems Supply Chain Orchestrator (SCO) 2026.1 CE to help Sam, CrunchCo's warehouse manager, decide which gift baskets to assemble, which lots to use first, which deliveries to check and where to move stock before humidity rises.
 
-It's Monday morning. Sam has **70 Candy Canes**. Of the 202 baskets due by tonight, 75 need Candy Canes, and together they need **133 units**. Serving the earliest requested ship dates first covers **39** of those baskets. A different allocation covers **43** and adds **$292.21 in margin**, but two more already-late baskets have to wait.
+It's Monday morning. Sam has **70 packs of candy canes**. Of the 202 baskets due by tonight, 75 need candy canes, and together they need **133 packs**. Serving the earliest requested ship dates first covers **39 baskets**, using all 70 packs. A different allocation covers **43 baskets with just 69 packs**, adding **$292.21 in margin** while leaving two more already-late baskets waiting.
 
-What if the overdue truck is already at the dock? Confirming its arrival brings the available stock to 510 units. SCO closes the shortage automatically.
+What if the overdue truck is already at the dock? Confirming its arrival brings the available stock to 510 packs. SCO closes the shortage automatically.
 
 **Try it online.** Open the [live demo](https://178-104-51-245.sslip.io/) and click **Sign in as Sam (demo)**. Compare options A and B on the shortage card. Before choosing either, check the overdue truck. Click **Choose** next to **Confirm at the dock** and watch SCO close the shortage automatically.
 
@@ -181,11 +181,13 @@ Applying the cutoff saved **$5,203.75** in stock value and avoided shipping 2,01
 
 Of the 202 baskets due by Monday, 75 need Candy Canes. These are unreserved, unshipped quantities on open or partially shipped orders with a requested ship date on or before 14 December. The comparison below covers those 75 baskets only.
 
-| Rule | Baskets today | Margin | Late baskets left out |
-| --- | ---: | ---: | ---: |
-| First come, first served (order placed date) | 39 | `$1,134.86` | 27 |
-| **A** Earliest requested ship date first (EDD) | 39 | `$1,134.86` | 23 |
-| **B** Most baskets today, then most margin | 43 | `$1,427.07` | 25 |
+| Rule | Baskets today | Packs used | Margin | Late baskets left out |
+| --- | ---: | ---: | ---: | ---: |
+| First come, first served (order placed date) | 39 | 70 | `$1,134.86` | 27 |
+| **A** Earliest requested ship date first (EDD) | 39 | 70 | `$1,134.86` | 23 |
+| **B** Most baskets today, then most margin | **43** | **69** | `$1,427.07` | 25 |
+
+The Gingerbread House Kit needs one pack of candy canes, while the other two affected basket types need two each. Option B covers all 17 Gingerbread House Kits. Every remaining basket needs two packs, so the last pack can't complete another basket.
 
 Compared with first come, first served, option A leaves four fewer late baskets waiting. Option B adds four baskets and $292.21 in margin over A, while leaving two more late baskets waiting. A basket is late if its requested ship date is before Monday.
 
@@ -293,7 +295,7 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 | Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test the lot and reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/BasketLoop/Test/AutoDocs.cls). | + |
 | Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/kpi-description-over-128)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/sam-transformation-error)). | + |
 | Complete the Survey | — | |
-| First Article on Developer Community | — | |
+| First Article on Developer Community | [39 or 43 Christmas Baskets? Building BasketLoop with InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/39-or-43-christmas-baskets-building-basketloop-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | — | |
 | Video | [Demo video on YouTube (3:18)](https://youtu.be/hODNpmxNHRM), also as an [MP4 in the v1.0.0 release](https://github.com/FilippoGalli001/BasketLoop/releases/download/v1.0.0/basketloop-demo.mp4). The questions Sam starts with on Monday, what Sam checks and what Sam decides, recorded on the running app. | + |
 
