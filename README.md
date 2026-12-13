@@ -8,7 +8,7 @@ It's Monday morning. Sam has **70 Candy Canes**. Of the 202 baskets due by tonig
 
 What if the overdue truck is already at the dock? Confirming its arrival brings the available stock to 510 units. SCO closes the shortage automatically.
 
-**Try it online.** Open the [live demo](https://178-104-51-245.sslip.io/) and click **Sign in as Sam (demo)**. Compare A and B on the shortage card without choosing either. On the truck card, click **Choose** next to **Confirm at the dock**.
+**Try it online.** Open the [live demo](https://178-104-51-245.sslip.io/) and click **Sign in as Sam (demo)**. Compare options A and B on the shortage card. Before choosing either, check the overdue truck. Click **Choose** next to **Confirm at the dock** and watch SCO close the shortage automatically.
 
 The demo is shared. **Reset demo** restores Monday morning for everyone. The server also resets nightly at 03:30 UTC.
 
@@ -59,7 +59,7 @@ Run `docker compose down` to stop and remove the containers.
 
 ### IPM
 
-Start with a clean SCO CE 2026.1 instance and a configured web gateway. For a source install, clone this repository into a directory the IRIS process can read. If SCO runs in a container, use the path inside that container.
+Start with a clean SCO CE 2026.1 instance and a configured web gateway.
 
 The `supplychainorchestrator-community:2026.1-1.7.3` image does not ship IPM preinstalled, and installing IPM directly in the `SC` namespace fails on IRIS 2026.1 (`'Name' key value of 'zpm' was not found`). Install IPM in **`%SYS`** and map it globally first (this is what [`ipm.script`](https://github.com/FilippoGalli001/BasketLoop/blob/main/ipm.script) does):
 
@@ -73,10 +73,13 @@ do r.Get("/packages/zpm/0.10.10/installer")
 do $system.OBJ.LoadStream(r.HttpResponse.Data, "c")
 zpm "enable -map -globally"
 
-// 2. In SC: install basketloop from a clone of this repository that the IRIS process can read (inside the container)
+// 2. In SC: enable the public registry (a new IPM has none) and install basketloop from it
 zn "SC"
-zpm "load /path/to/BasketLoop"
+zpm "repo -r -n registry -reset-defaults"
+zpm "install basketloop"
 ```
+
+To install from source instead, clone this repository into a directory the IRIS process can read and replace the last two commands with `zpm "load /path/to/BasketLoop"`. If SCO runs in a container, use the path inside that container.
 
 The package creates four custom SCO objects before compiling the cubes. On activation it downloads and verifies the dataset, builds the cubes, KPIs and dashboard, and adds 11 hosts to SCO's Production. The loader skips the import if `SC` already contains products.
 
@@ -84,7 +87,7 @@ The installer pauses SCO's two scheduled tasks during installation and resumes t
 
 Open [the installed Brief](http://localhost:52773/csp/basketloop/index.html) through your gateway and sign in with your IRIS account. Adjust the host and port if needed. The four decisions appear without a restart.
 
-**Verify the source installation**
+**Verify the installation**
 
 ```objectscript
 zn "SC"
@@ -285,7 +288,7 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 | Business Intelligence Visualization | **Power BI** report *"Inbound: who to call"* on SCO data: [`bi/BasketLoop-Inbound.pbix`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/BasketLoop-Inbound.pbix) (opens with the data imported) and its source project [`bi/powerbi/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bi/powerbi) (PBIP: TMDL model, PBIR report). Connects over ODBC (driver *InterSystems IRIS ODBC35*) as the read-only user `bi` to three SQL views ([`src/BasketLoop/Setup/BI.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/BI.cls)). Pick a supplier to filter every visual, compare `% late vs promised` with `% late vs requested`, and see which overdue truck to call first for today's short component. Preview: [`bi/inbound-preview.png`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/inbound-preview.png). Checked by [`tests/e2e/bi.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/bi.sh) against [`scripts/reference_bi.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_bi.py). | + |
 | Embedded Python | Exact joint basket-allocation solver using `numpy` in `BasketLoop.SAM.Allocation.Optimize` ([`src/BasketLoop/SAM/Allocation.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/SAM/Allocation.cls)), plus SHA-256-verified dataset fetcher in `BasketLoop.Setup.Install.FetchDatasetPy` ([`src/BasketLoop/Setup/Install.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Install.cls)). | + |
 | Docker Container Usage | [`Dockerfile`](https://github.com/FilippoGalli001/BasketLoop/blob/main/Dockerfile) (based on `intersystems/supplychainorchestrator-community:2026.1-1.7.3`) and [`docker-compose.yml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/docker-compose.yml); 3-command start in [Quick start](#quick-start). | + |
-| IPM Package Deployment | [`module.xml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/module.xml) (`basketloop 1.0.0`, dependency `isc-supply-chain >=1.7.0`), install command and verification steps in [Quick start](#ipm), verified end to end on a fresh SCO CE container by [`tests/e2e/ipm.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh). | |
+| IPM Package Deployment | [`basketloop` 1.0.0](https://pm.community.intersystems.com/packages/basketloop/latest/manifest) is in the public IPM registry, published through [Open Exchange](https://openexchange.intersystems.com/package/BasketLoop): `zpm "install basketloop"`. On 13 Dec 2026 I installed it from there on a fresh SCO CE container: the four decisions were waiting for Sam and all 69 unit tests passed. Commands and verification steps in [Quick start](#ipm). Package: [`module.xml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/module.xml) (dependency `isc-supply-chain >=1.7.0`). The source install is checked end to end by [`tests/e2e/ipm.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh). | + |
 | Online Demo | [https://178-104-51-245.sslip.io/](https://178-104-51-245.sslip.io/): click **Sign in as Sam (demo)**; the IRIS BI dashboard asks for `sam` / `BasketLoopDemo2026` (public on purpose). The Brief with `Reset demo`, `/docs/` and the IRIS BI dashboard, on a 2-vCPU, 4 GB Linux server. Deployed with [`deploy/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/deploy): Caddy allowlist (404 before IRIS for everything else), admin passwords changed from the image's default, a fresh container every night at 03:30 UTC, single-process Apache + `Maximum_Server_Connections=6`. Checked from outside with [`deploy/loadtest.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/loadtest.py) on 10 Dec 2026: five visitors at once, then twelve new dashboard sessions with 20 REST calls; no request failed, at most 2 license units in use, no `License limit exceeded`. | + |
 | Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test the lot and reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/BasketLoop/Test/AutoDocs.cls). | + |
 | Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/kpi-description-over-128)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/sam-transformation-error)). | + |
