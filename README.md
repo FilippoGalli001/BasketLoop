@@ -12,7 +12,7 @@ What if the overdue truck is already at the dock? Confirming its arrival brings 
 
 The demo is shared. **Reset demo** restores Monday morning for everyone. The server also resets nightly at 03:30 UTC.
 
-![Sam's Monday briefing with four SCO decisions and the components needed for each gift basket](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/brief-monday.png)
+![Monday at 07:30: tonight's baskets, the SCO KPIs, the Candy Canes shortage with options A, B and C, and the overdue truck that carries the missing units](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/brief-monday.png)
 
 ## A Monday morning at CrunchCo
 
@@ -26,6 +26,10 @@ The data snapshot is from Friday, 11 December 2026. BasketLoop starts the follow
 | Humidity risk | The racks by the loading doors are expected to reach 62.4% relative humidity. | At the start of the shift, Sam can move 2,480 sensitive units worth $14,635 to the closed chocolate room. |
 
 Each card is an SCO issue. The decisions share the same inventory and orders. If the truck hasn't arrived, start from Monday morning and try **Pick today** on the gingerbread card, then **C** on the shortage card. Option C reserves 39 more baskets and sends a reminder to the supplier. This time SCO closes the dock check because Sam has already contacted the supplier.
+
+The **Baskets & BOM** tab shows the eight gift baskets. For every component, its bill of materials lists the free stock, what tonight's orders need, the stock on hand against SCO's min–max thresholds and the late trucks that carry it.
+
+![The eight gift baskets, with the bill of materials of the Peppermint Lovers Basket open](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/baskets-bom.png)
 
 ## Quick start
 
@@ -224,7 +228,7 @@ On a local installation, a Management Portal user can also open **Workflow inbox
 
 The humidity chart shows three hours above 60% at the loading doors in the recorded replay. The closed chocolate room stays at 40%.
 
-![Humidity next 72 hours chart and zone summary](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/humidity-72h.png)
+![Humidity for the next 72 hours: the zone plan from the loading doors inwards, a summary per zone and the hourly chart](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/humidity-72h.png)
 
 ### Power BI
 
