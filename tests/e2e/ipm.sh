@@ -8,10 +8,12 @@
 #   1. IPM 0.10.10 in %SYS, mapped to every namespace (ipm.script: the commands of the README);
 #   2. zpm "load" of the package in SC;
 #   3. the 4 issues of Monday waiting for Sam;
-#   4. zpm "list" (basketloop next to isc-supply-chain) and zpm "test" (every unit test passes), then the 4
-#      issues again (the tests run on the live data, in transactions that are rolled back);
+#   4. zpm "list" (basketloop, at the version of the installed module.xml, next to isc-supply-chain) and zpm "test"
+#      (every unit test passes), then the 4 issues again (the tests run on the live data, in transactions that are
+#      rolled back);
 #   5. the two curl checks of the README, the Brief page at /csp/basketloop/index.html and the IRIS BI dashboard
-#      through the standard web gateway.
+#      through the standard web gateway. The gateway serves the page as ISO-8859-1, whatever its <meta charset>
+#      says: the page must be plain ASCII, or every "·" and "→" in it shows as two or three wrong characters.
 # When the 4 issues do not come it prints every issue and open risk, and keeps the containers.
 set -u
 export SCO_IMAGE=$(grep -m1 '^ARG SCO_IMAGE=' Dockerfile | cut -d= -f2)
@@ -40,8 +42,10 @@ waiting() { curl -s -m 30 -u SuperUser:SYS "$B/api/basketloop/v1/brief" | python
 
 if [ "${WORKTREE:-0}" = 1 ]; then
   echo "installs: the working tree"; pack() { git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -T - -cf -; }
+  MODULE=$(cat module.xml)
 else
   echo "installs: commit $(git log -1 --format='%h %s')"; pack() { git archive --format=tar HEAD; }
+  MODULE=$(git show HEAD:module.xml)
 fi
 echo "base image: $SCO_IMAGE"
 $DC down -v > /dev/null 2>&1
@@ -55,7 +59,8 @@ t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "load /home/irisowner/basketloop"
 has "zpm load: package activated ($((SECONDS - t)) s)" "$out" "basketloop.*Activate SUCCESS"
 four "after the install"
 out=$(printf '%s\n' 'zn "SC"' 'zpm "list"' 'halt' | session)
-has "zpm list: basketloop 1.0.0" "$out" "basketloop  *1\.0\.0"
+VERSION=$(echo "$MODULE" | grep -m1 -o '<Version>[^<]*</Version>' | sed 's/<[^>]*>//g')
+has "zpm list: basketloop $VERSION, as in module.xml" "$out" "basketloop  *${VERSION//./\\.}\b"
 has "zpm list: isc-supply-chain 1.7" "$out" "isc-supply-chain  *1\.7\."
 t=$SECONDS; out=$(printf '%s\n' 'zn "SC"' 'zpm "test basketloop"' 'halt' | session)
 echo "     zpm test: $(echo "$out" | grep -m1 '^Methods:'); $(echo "$out" | grep -m1 '^Assertions:') ($((SECONDS - t)) s)"
@@ -65,7 +70,9 @@ four "after zpm test"
 
 has "README curl 1: API docs spec with DPI-I-767" "$(curl -s -m 30 "$B/api/basketloop/v1/docs/openapi.json")" '"DPI-I-767"'
 ok "README curl 2: next gingerbread lot (lot, free units, pick by, lots skipped)" "$(curl -s -m 30 -u SuperUser:SYS "$B/api/basketloop/v1/lots/next?item=PART004" | python -P -c "import sys, json; d = json.load(sys.stdin); print(d['lot']['lotId'][:8], d['lot']['free'], d['lot']['pickBy'], len(d['skippedLots']))" 2>&1)" "7c6c1fec 93 2026-12-14 16:46:00 5"
-ok "Brief page at /csp/basketloop/index.html" "$(curl -s -m 30 "$B/csp/basketloop/index.html" | title)" "<title>BasketLoop</title>"
+page=$(curl -s -m 30 "$B/csp/basketloop/index.html")
+ok "Brief page at /csp/basketloop/index.html" "$(echo "$page" | title)" "<title>BasketLoop</title>"
+ok "Brief page: bytes above 127 (charset of the gateway: $(curl -s -m 30 -o /dev/null -w '%{content_type}' "$B/csp/basketloop/index.html"))" "$(printf '%s' "$page" | LC_ALL=C tr -d '\000-\177' | wc -c | tr -d ' ')" 0
 ok "Brief API without a password" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/api/basketloop/v1/brief")" 401
 ok "IRIS BI dashboard of the page" "$(curl -s -m 30 -u SuperUser:SYS "$B/csp/basketloop/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=BasketLoop/Warehouse.dashboard" | title)" "<title>Dashboard Viewer</title>"
 

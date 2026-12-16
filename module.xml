@@ -3,7 +3,7 @@
   <Document name="basketloop.ZPM">
     <Module>
       <Name>basketloop</Name>
-      <Version>1.0.0</Version>
+      <Version>1.1.0</Version>
       <Description>BasketLoop: BOM-centric holiday warehouse orchestration on InterSystems Supply Chain Orchestrator 2026.1</Description>
       <Keywords>supply-chain,sco,deepsee,bi,rest,openapi,scenario-analysis,workflow,embedded-python</Keywords>
       <Author>
