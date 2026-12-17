@@ -1,6 +1,6 @@
 # BasketLoop
 
-[Live demo](https://178-104-51-245.sslip.io/) · [Watch the video (3:18)](https://youtu.be/hODNpmxNHRM) · [Quick start](#quick-start) · [Architecture](#architecture) · [Measured results](#measured-results) · [Bonus Table](#bonus-table)
+[Live demo](https://178-104-51-245.sslip.io/) · [Watch the video (3:29)](https://youtu.be/6fn5iaOuxkE) · [Quick start](#quick-start) · [Architecture](#architecture) · [Measured results](#measured-results) · [Bonus Table](#bonus-table)
 
 **TL;DR** — I built BasketLoop on InterSystems Supply Chain Orchestrator (SCO) 2026.1 CE to help Sam, CrunchCo's warehouse manager, decide which gift baskets to assemble, which lots to use first, which deliveries to check and where to move stock before humidity rises.
 
@@ -12,11 +12,13 @@ What if the overdue truck is already at the dock? Confirming its arrival brings 
 
 The demo is shared. **Reset demo** restores Monday morning for everyone. The server also resets nightly at 03:30 UTC.
 
-![Monday at 07:30: tonight's baskets, the SCO KPIs, the Candy Canes shortage with options A, B and C, and the overdue truck that carries the missing units](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/brief-monday.png)
+![39 or 43 baskets with only 70 Candy Canes free. Sam confirms the overdue truck at the dock, SCO updates the stock from 70 to 510 and closes the shortage automatically](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/basketloop-demo.gif)
 
 ## A Monday morning at CrunchCo
 
 The data snapshot is from Friday, 11 December 2026. BasketLoop starts the following Monday at 07:30 with four decisions waiting for Sam.
+
+![Monday at 07:30: tonight's baskets, the SCO KPIs, the Candy Canes shortage with options A, B and C, and the overdue truck that carries the missing units](https://raw.githubusercontent.com/FilippoGalli001/BasketLoop/main/assets/brief-monday.png)
 
 | Decision | What Sam sees | What happens next |
 | --- | --- | --- |
@@ -95,7 +97,7 @@ Open [the installed Brief](http://localhost:52773/csp/basketloop/index.html) thr
 
 ```objectscript
 zn "SC"
-// 1. basketloop 1.0.0 next to isc-supply-chain 1.7.3
+// 1. basketloop 1.1.0 next to isc-supply-chain 1.7.3
 zpm "list"
 // 2. Run the unit tests of the package
 zpm "test basketloop"
@@ -111,7 +113,7 @@ curl -s -u SuperUser:SYS "http://localhost:52773/api/basketloop/v1/lots/next?ite
 
 Expected: `7c6c1fec-05e8-4c04-864c-c1be8d6d942e` (`93` free units, pick by `2026-12-14 16:46:00`) with `5` skipped lots.
 
-[The IPM end-to-end test](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh) runs the source install on a fresh SCO CE container with the standard gateway. It checks the issues, Brief page and dashboard as well.
+[The IPM end-to-end test](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh) runs the source install on a fresh SCO CE container with the standard gateway. It also checks the issues, the dashboard and the Brief page. The standard gateway serves the page as ISO-8859-1, so the test requires it to be plain ASCII.
 
 ## Architecture
 
@@ -250,7 +252,7 @@ Run the tests on a fresh, dedicated instance. Some tests change data or recreate
 
 - [Unit tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/run.script) cover 69 methods. Run `zpm "test basketloop"` after a source install. Each test rolls back its transaction, and the risk and weather services pause during the suite.
 - [Eleven end-to-end scripts](https://github.com/FilippoGalli001/BasketLoop/tree/main/tests/e2e) cover installation, startup, both Monday paths, Tuesday rollover, concurrent reservations, resets, dashboard data, access permissions and BI. The ODBC check in [bi.sh](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/bi.sh) requires the 64-bit Windows driver and otherwise skips that step.
-- [Browser tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/page/decisions.mjs) run with `node tests/page/decisions.mjs` after installing Playwright and Chromium. A fake API simulates conflicts, another visitor's actions, network failures and delayed issue closure.
+- [Browser tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/page/decisions.mjs) run with `node tests/page/decisions.mjs` after installing Playwright and Chromium. A fake API simulates conflicts, another visitor's actions, network failures and delayed issue closure. The tests also cover keyboard focus and the phone layout, and serve the page as ISO-8859-1 like the standard gateway.
 - [Load tests](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/loadtest.py) exercise the online deployment. The [Compose override](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/docker-compose.demo.yml) binds the gateway and superserver to loopback. [Caddy](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/Caddyfile) restricts public routes. A [single Apache process](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/apache-mpm-worker.conf) makes the [gateway connection limit](https://github.com/FilippoGalli001/BasketLoop/blob/main/webgateway/CSP.ini) effective.
 
 To reproduce the warehouse figures without IRIS, install Python with pandas, NumPy and SciPy, then run the [reference scripts](https://github.com/FilippoGalli001/BasketLoop/tree/main/scripts) from the repository root.
@@ -294,14 +296,14 @@ For startup and latency measurements run `bash scripts/benchmark.sh --build` on 
 | Business Intelligence Visualization | **Power BI** report *"Inbound: who to call"* on SCO data: [`bi/BasketLoop-Inbound.pbix`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/BasketLoop-Inbound.pbix) (opens with the data imported) and its source project [`bi/powerbi/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bi/powerbi) (PBIP: TMDL model, PBIR report). Connects over ODBC (driver *InterSystems IRIS ODBC35*) as the read-only user `bi` to three SQL views ([`src/BasketLoop/Setup/BI.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/BI.cls)). Pick a supplier to filter every visual, compare `% late vs promised` with `% late vs requested`, and see which overdue truck to call first for today's short component. Preview: [`bi/inbound-preview.png`](https://github.com/FilippoGalli001/BasketLoop/blob/main/bi/inbound-preview.png). Checked by [`tests/e2e/bi.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/bi.sh) against [`scripts/reference_bi.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/scripts/reference_bi.py). | + |
 | Embedded Python | Exact joint basket-allocation solver using `numpy` in `BasketLoop.SAM.Allocation.Optimize` ([`src/BasketLoop/SAM/Allocation.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/SAM/Allocation.cls)), plus SHA-256-verified dataset fetcher in `BasketLoop.Setup.Install.FetchDatasetPy` ([`src/BasketLoop/Setup/Install.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Setup/Install.cls)). | + |
 | Docker Container Usage | [`Dockerfile`](https://github.com/FilippoGalli001/BasketLoop/blob/main/Dockerfile) (based on `intersystems/supplychainorchestrator-community:2026.1-1.7.3`) and [`docker-compose.yml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/docker-compose.yml); 3-command start in [Quick start](#quick-start). | + |
-| IPM Package Deployment | [`basketloop` 1.0.0](https://pm.community.intersystems.com/packages/basketloop/latest/manifest) is in the public IPM registry, published through [Open Exchange](https://openexchange.intersystems.com/package/BasketLoop): `zpm "install basketloop"`. On 13 Dec 2026 I installed it from there on a fresh SCO CE container: the four decisions were waiting for Sam and all 69 unit tests passed. Commands and verification steps in [Quick start](#ipm). Package: [`module.xml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/module.xml) (dependency `isc-supply-chain >=1.7.0`). The source install is checked end to end by [`tests/e2e/ipm.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh). | + |
+| IPM Package Deployment | [`basketloop` 1.1.0](https://pm.community.intersystems.com/packages/basketloop/latest/manifest) is in the public IPM registry, published through [Open Exchange](https://openexchange.intersystems.com/package/BasketLoop): `zpm "install basketloop"`. On 13 Dec 2026 I installed 1.0.0 from there on a fresh SCO CE container: the four decisions were waiting for Sam and all 69 unit tests passed. Commands and verification steps in [Quick start](#ipm). Package: [`module.xml`](https://github.com/FilippoGalli001/BasketLoop/blob/main/module.xml) (dependency `isc-supply-chain >=1.7.0`). The source install is checked end to end by [`tests/e2e/ipm.sh`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/e2e/ipm.sh); for 1.1.0 it passed on 16 Dec 2026. | + |
 | Online Demo | [https://178-104-51-245.sslip.io/](https://178-104-51-245.sslip.io/): click **Sign in as Sam (demo)**; the IRIS BI dashboard asks for `sam` / `BasketLoopDemo2026` (public on purpose). The Brief with `Reset demo`, `/docs/` and the IRIS BI dashboard, on a 2-vCPU, 4 GB Linux server. Deployed with [`deploy/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/deploy): Caddy allowlist (404 before IRIS for everything else), admin passwords changed from the image's default, a fresh container every night at 03:30 UTC, single-process Apache + `Maximum_Server_Connections=6`. Checked from outside with [`deploy/loadtest.py`](https://github.com/FilippoGalli001/BasketLoop/blob/main/deploy/loadtest.py) on 10 Dec 2026: five visitors at once, then twelve new dashboard sessions with 20 REST calls; no request failed, at most 2 license units in use, no `License limit exceeded`. | + |
 | Implement an InterSystems Community Idea | Implements [**DPI-I-767 — Automatically Expose Interactive API Documentation**](https://ideas.intersystems.com/ideas/DPI-I-767) (*Community Opportunity*): [`src/BasketLoop/Rest/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocs.cls) + [`src/BasketLoop/Rest/AutoDocsProjection.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/src/BasketLoop/Rest/AutoDocsProjection.cls) automatically expose interactive `/docs/` and `/docs/openapi.json` on compile for both spec-first and legacy `%CSP.REST` classes, letting CrunchCo's warehouse systems test the lot and reservation API live. Unit tests: [`tests/BasketLoop/Test/AutoDocs.cls`](https://github.com/FilippoGalli001/BasketLoop/blob/main/tests/BasketLoop/Test/AutoDocs.cls). | + |
 | Find a Bug in Supply Chain Orchestrator | Bug 1: [intersystems-community/sco-bug-reports#15](https://github.com/intersystems-community/sco-bug-reports/issues/15) — KPI description >128 chars silently produces `newIssue: 0` ([`bugs/kpi-description-over-128/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/kpi-description-over-128)). Bug 2: [intersystems-community/sco-bug-reports#16](https://github.com/intersystems-community/sco-bug-reports/issues/16) — SAM transformation returning an error status is logged as `"completed successfully"` and evaluated on the unchanged snapshot ([`bugs/sam-transformation-error/`](https://github.com/FilippoGalli001/BasketLoop/tree/main/bugs/sam-transformation-error)). | + |
 | Complete the Survey | Submitted on 13 Dec 2026. | + |
 | First Article on Developer Community | [39 or 43 Christmas Baskets? Building BasketLoop with InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/39-or-43-christmas-baskets-building-basketloop-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | — | |
-| Video | [Demo video on YouTube (3:18)](https://youtu.be/hODNpmxNHRM), also as an [MP4 in the v1.0.0 release](https://github.com/FilippoGalli001/BasketLoop/releases/download/v1.0.0/basketloop-demo.mp4). The questions Sam starts with on Monday, what Sam checks and what Sam decides, recorded on the running app. | + |
+| Video | [Demo video on YouTube (3:29)](https://youtu.be/6fn5iaOuxkE), also as an [MP4 in the v1.1.0 release](https://github.com/FilippoGalli001/BasketLoop/releases/download/v1.1.0/basketloop-demo.mp4). The questions Sam starts with on Monday, what Sam checks and what Sam decides, recorded on the running app. | + |
 
 ## Credits and third-party licenses
 
